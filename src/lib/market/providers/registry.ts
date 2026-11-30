@@ -1,0 +1,33 @@
+import 'server-only';
+import type { ProviderId } from '../types';
+import { binance } from './binance';
+import { capital } from './capital';
+import { deriv } from './deriv';
+import type { MarketDataProvider } from './types';
+
+export const PROVIDERS: readonly MarketDataProvider[] = [binance, deriv, capital];
+
+export function getProvider(id: ProviderId): MarketDataProvider | undefined {
+  return PROVIDERS.find((p) => p.id === id);
+}
+
+/**
+ * A keyed broker's data is licensed to the account holder, so a production
+ * deployment serves it only behind the site password.
+ */
+export function keyedDataAllowed(): boolean {
+  return process.env.NODE_ENV !== 'production' || Boolean(process.env.SITE_ACCESS_PASSWORD);
+}
+
+export const providerUsable = (p: MarketDataProvider) => p.isConfigured() && (!p.requiresKey || keyedDataAllowed());
+
+/** What to tell the user when a broker cannot be used. */
+export function unusableReason(p: MarketDataProvider): string {
+  if (p.id === 'capital') {
+    if (!p.isConfigured()) {
+      return 'Capital.com is not set up. Add CAPITAL_API_KEY, CAPITAL_IDENTIFIER and CAPITAL_API_PASSWORD to .env.local and restart.';
+    }
+    return 'Capital.com data is switched off on a public deployment until SITE_ACCESS_PASSWORD is set.';
+  }
+  return `${p.label} is switched off on this server.`;
+}

@@ -1,0 +1,181 @@
+import { fetchCandles } from '@/lib/feed/api';
+import { MAX_BARS, PAGE_SIZE, type FeedInfo } from '@/lib/feed/ChartFeed';
+import { mergeCandles } from '@/lib/market/candles';
+import { nextBarTime, requireTimeframe, timeframeSeconds, type Timeframe } from '@/lib/market/timeframes';
+import { MarketError, type Candle, type ProviderId } from '@/lib/market/types';
+
+/** Bars wanted before the starting point, so indicators have history. */
+const LOOKBACK = 400;
+/** Load more once fewer than this many hidden bars remain. */
+const AHEAD = 50;
+
+export interface ReplayListener {
+  onReset(candles: Candle[]): void;
+  /** Exactly one new bar was revealed. */
+  onUpdate(candle: Candle, candles: Candle[]): void;
+  onInfo(info: FeedInfo): void;
+}
+
+/** Number of bars that had fully closed by `now`. */
+export function closedCount(candles: Candle[], tf: Timeframe, now: number): number {
+  let low = 0;
+  let high = candles.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (nextBarTime(candles[mid].time, tf) <= now) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+/**
+ * Historical data for one chart during replay. The full series stays inside this
+ * object; listeners only ever receive bars that had closed by the replay time,
+ * so neither the chart nor its indicators can see the future.
+ */
+export class ReplaySession {
+  private all: Candle[] = [];
+  private shown = -1;
+  private now = 0;
+  private source: ProviderId | undefined;
+  private sourceSymbol = '';
+  private aggregatedFrom: string | null = null;
+  private caughtUp = false;
+  private loadingAhead: Promise<void> | null = null;
+  private disposed = false;
+  readonly tf: Timeframe;
+
+  constructor(
+    private symbol: string,
+    timeframe: string,
+    private listener: ReplayListener,
+    private fetch: typeof fetchCandles = fetchCandles,
+    private clock: () => number = () => Date.now() / 1000,
+  ) {
+    this.tf = requireTimeframe(timeframe);
+  }
+
+  dispose() {
+    this.disposed = true;
+  }
+
+  /** Bars visible at the current replay time. */
+  get visible(): Candle[] {
+    return this.all.slice(0, Math.max(0, this.shown));
+  }
+
+  /** The newest visible bar. */
+  get last(): Candle | null {
+    return this.all[this.shown - 1] ?? null;
+  }
+
+  private async page(before: number | undefined, limit = PAGE_SIZE) {
+    const response = await this.fetch({ symbol: this.symbol, timeframe: this.tf.id, limit, before });
+    this.source = response.source;
+    this.sourceSymbol = response.sourceSymbol;
+    this.aggregatedFrom = response.aggregatedFrom;
+    return response;
+  }
+
+  async load(now: number): Promise<void> {
+    this.now = now;
+    this.listener.onInfo({ status: 'connecting' });
+    try {
+      // Newest bars at or before the replay time, then older pages for lookback.
+      const first = await this.page(Math.ceil(Math.min(now, this.clock())) + 1);
+      let candles = first.candles;
+      let more = first.hasMore;
+      while (more && closedCount(candles, this.tf, now) < LOOKBACK && candles.length < MAX_BARS) {
+        const older = await this.page(candles[0].time);
+        const fresh = older.candles.filter((c) => c.time < candles[0].time);
+        if (!fresh.length) break;
+        candles = fresh.concat(candles);
+        more = older.hasMore;
+      }
+      if (this.disposed) return;
+      this.all = candles;
+      await this.extend();
+      if (this.disposed) return;
+      this.shown = -1;
+      this.render();
+      const count = closedCount(this.all, this.tf, this.now);
+      this.listener.onInfo(
+        count
+          ? {
+              status: 'historical', source: this.source, sourceSymbol: this.sourceSymbol,
+              aggregatedFrom: this.aggregatedFrom, message: undefined,
+            }
+          : { status: 'unavailable', message: 'The provider has no bars this far back for this interval. Choose a later start or a larger timeframe.' },
+      );
+    } catch (error) {
+      if (this.disposed) return;
+      this.listener.onInfo({
+        status: 'unavailable',
+        message: error instanceof MarketError ? error.message : 'Could not load replay data',
+      });
+    }
+  }
+
+  /** Loads further hidden bars, widening the window across market closures. */
+  private extend(): Promise<void> {
+    if (this.loadingAhead) return this.loadingAhead;
+    const run = async () => {
+      let span = timeframeSeconds(this.tf) * PAGE_SIZE * 0.9;
+      while (!this.disposed && !this.caughtUp && this.all.length - closedCount(this.all, this.tf, this.now) < AHEAD) {
+        const end = this.all.length ? this.all[this.all.length - 1].time : this.now;
+        const before = Math.floor(end + span);
+        const reachesPresent = before >= this.clock();
+        const page = await this.page(reachesPresent ? undefined : before);
+        const fresh = page.candles.filter((c) => c.time > end);
+        if (reachesPresent) this.caughtUp = true;
+        if (!fresh.length) {
+          span *= 2;
+          continue;
+        }
+        // A full page that starts after our end would leave a hole: look closer.
+        if (page.candles[0].time > end && page.candles.length >= PAGE_SIZE && span > timeframeSeconds(this.tf) * 2) {
+          span /= 2;
+          this.caughtUp = false;
+          continue;
+        }
+        this.all = mergeCandles(this.all, fresh);
+      }
+    };
+    this.loadingAhead = run().finally(() => { this.loadingAhead = null; });
+    return this.loadingAhead;
+  }
+
+  private render() {
+    const count = closedCount(this.all, this.tf, this.now);
+    if (count === this.shown) return;
+    const forward = this.shown > 0 && count === this.shown + 1;
+    this.shown = count;
+    const bars = this.visible;
+    if (forward) this.listener.onUpdate(bars[bars.length - 1], bars);
+    else this.listener.onReset(bars);
+  }
+
+  seek(now: number) {
+    this.now = now;
+    if (this.shown < 0) return;
+    this.render();
+    void this.extend().then(() => !this.disposed && this.render()).catch(() => undefined);
+  }
+
+  /** Replay time at which the next bar closes, or null at the end of history. */
+  async nextTime(): Promise<number | null> {
+    await this.extend();
+    const count = closedCount(this.all, this.tf, this.now);
+    const next = this.all[count];
+    if (!next) return null;
+    const closes = nextBarTime(next.time, this.tf);
+    // The bar still forming in real time is never revealed.
+    return closes <= this.clock() ? closes : null;
+  }
+
+  /** Replay time that hides the newest visible bar. */
+  previousTime(): number | null {
+    const count = closedCount(this.all, this.tf, this.now);
+    return count > 1 ? nextBarTime(this.all[count - 2].time, this.tf) : null;
+  }
+}
