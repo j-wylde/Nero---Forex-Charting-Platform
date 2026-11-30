@@ -158,4 +158,5 @@ docs               architecture, providers, roadmap, risks
 
 Charts are drawn with [TradingView Lightweight Charts™](https://www.tradingview.com/) (Apache-2.0), Copyright (c) 2025 TradingView, Inc. Keep the on-chart attribution mark and the notice on the About page (`/about`). This project is not affiliated with or endorsed by TradingView, Binance, Deriv, Capital.com or Forex Factory.
 #   N e r o - - - F o r e x - C h a r t i n g - P l a t f o r m  
+ #   N e r o - - - F o r e x - C h a r t i n g - P l a t f o r m  
  
