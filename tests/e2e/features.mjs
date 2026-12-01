@@ -36,7 +36,7 @@ export async function newFeatures({ open, step: run, shot, stored, expectStatus,
     const original = (await last()).style.color;
     await toolbar().getByLabel('Colour', { exact: true }).fill('#ff9800');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
+    await chooseTool(page, 'Shapes', 'Rectangle');
     await clickChart(page, 0.38, 0.12);
     await clickChart(page, 0.62, 0.32);
     const rect = await last();

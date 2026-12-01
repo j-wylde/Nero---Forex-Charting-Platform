@@ -86,6 +86,7 @@ export function SymbolSearch() {
       <div className="sticky top-0 z-10 space-y-2 border-b border-line bg-raised p-3">
         <input
           autoFocus
+          data-autofocus
           className="field !h-9"
           placeholder="Search symbol or name, e.g. XAUUSD or gold"
           aria-label="Search markets"

@@ -16,7 +16,7 @@ export function ThemePrompt() {
         <p>You’re changing the user interface to the {name} theme. Would you like to switch the chart template’s theme too?</p>
         <div className="flex justify-end gap-2">
           <button type="button" className="btn" onClick={close}>No</button>
-          <button type="button" className="btn btn-primary" autoFocus
+          <button type="button" className="btn btn-primary" autoFocus data-autofocus
             onClick={() => { useWorkspace.getState().setChartTheme(theme); close(); }}>
             Yes
           </button>

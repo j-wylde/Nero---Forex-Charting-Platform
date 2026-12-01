@@ -130,7 +130,9 @@ export class ChartController {
     this.config = config;
     this.colors = chartColors(config.theme, config.canvas, config.candles);
     this.tf = requireTimeframe(config.timeframe);
-    this.chart = createChart(container, { autoSize: true });
+    // The gap after the newest bar is set once: applying it again with other options
+    // would pull a scrolled chart back.
+    this.chart = createChart(container, { autoSize: true, timeScale: { rightOffset: 8 } });
     this.drawings = new DrawingLayer(container, {
       chart: () => this.chart,
       series: () => this.main,
@@ -466,7 +468,7 @@ export class ChartController {
       // Momentum after a drag; touch screens expect it either way.
       kineticScroll: { mouse: animate, touch: true },
       timeScale: {
-        borderColor: c.border, timeVisible: !daily, secondsVisible: seconds, rightOffset: 8, minBarSpacing: 0.15,
+        borderColor: c.border, timeVisible: !daily, secondsVisible: seconds, minBarSpacing: 0.15,
         tickMarkFormatter: (time: Time, kind: number) => formatTick(time as number, kind, timezone, daily),
       },
       localization: { timeFormatter: (time: Time) => formatTime(time as number, timezone, daily, seconds) },

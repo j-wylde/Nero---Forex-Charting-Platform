@@ -210,7 +210,7 @@ export function DrawingSettings({ id }: { id: string }) {
       <div className="flex flex-col gap-1 p-4">
         {shown === 'text' ? (
           <>
-            <textarea aria-label="Text" autoFocus rows={4} maxLength={MAX_TEXT} placeholder="Write on this drawing"
+            <textarea aria-label="Text" autoFocus data-autofocus rows={4} maxLength={MAX_TEXT} placeholder="Write on this drawing"
               className="field !h-auto resize-y py-1.5" value={drawing.text ?? ''}
               onChange={(e) => updateDrawing(id, { text: e.target.value })} />
             <Row label="Colour">

@@ -21,7 +21,7 @@ export function IndicatorDialog() {
   return (
     <Dialog title="Indicators" onClose={() => useRuntime.getState().open(null)}>
       <div className="sticky top-0 border-b border-line bg-raised p-3">
-        <input autoFocus className="field !h-9" aria-label="Search indicators" placeholder="Search, e.g. RSI, TDI, fair value gap"
+        <input autoFocus data-autofocus className="field !h-9" aria-label="Search indicators" placeholder="Search, e.g. RSI, TDI, fair value gap"
           value={query} onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && matches[0] && useWorkspace.getState().addIndicator(matches[0].id)} />
       </div>

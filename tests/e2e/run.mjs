@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { candle, derivReply, holdClock, startFixtureServer } from './fixtureServer.mjs';
 import { chartExtras } from './extras.mjs';
+import { drawingTools } from './tools.mjs';
 import { newFeatures } from './features.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -274,7 +275,7 @@ await step('resizes by a handle, locks, and respects the lock', async () => {
 });
 
 await step('adds text and deletes a drawing with the keyboard', async () => {
-  await page.getByRole('button', { name: 'Text', exact: true }).click();
+  await chooseTool(page, 'Text', 'Text');
   await clickChart(page, 0.3, 0.12);
   await page.getByRole('textbox', { name: 'Text', exact: true }).fill('Buy-side liquidity');
   await page.getByRole('button', { name: 'Done' }).click();
@@ -460,6 +461,8 @@ await context.close();
 await newFeatures({ open, step, shot, stored, expectStatus, clickChart, pickSymbol, chooseTool, fixture });
 holdClock(false);
 await chartExtras({ open, step, shot, stored, expectStatus, clickChart, pickSymbol, chooseTool });
+holdClock(false);
+await drawingTools({ open, step, shot, stored, expectStatus, clickChart, chooseTool });
 
 for (const [name, viewport] of [['phone', { width: 390, height: 780 }], ['tablet', { width: 820, height: 1100 }]]) {
   const mobile = await open({ viewport, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });

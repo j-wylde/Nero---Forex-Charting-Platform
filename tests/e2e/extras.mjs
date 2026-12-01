@@ -166,7 +166,7 @@ export async function chartExtras({ open, step: run, shot, stored, expectStatus,
   await step('a rectangle resizes from all four sides and all four corners', async () => {
     const box = await chartBox();
     const rect = { l: box.x + box.width * 0.3, r: box.x + box.width * 0.55, t: box.y + box.height * 0.3, b: box.y + box.height * 0.55 };
-    await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
+    await chooseTool(page, 'Shapes', 'Rectangle');
     await page.mouse.click(rect.l, rect.t);
     await page.mouse.click(rect.r, rect.b);
     const edges = async () => {
@@ -220,9 +220,10 @@ export async function chartExtras({ open, step: run, shot, stored, expectStatus,
     };
     const [d, i] = await counts();
     await page.getByRole('button', { name: 'Remove objects' }).click();
-    await page.getByRole('button', { name: `Remove ${d} drawings`, exact: true }).waitFor();
+    const removeDrawings = page.getByRole('button', { name: new RegExp(`^Remove ${d} drawings?$`) });
+    await removeDrawings.waitFor();
     await shot(page, '36-trash-menu');
-    await page.getByRole('button', { name: `Remove ${d} drawings`, exact: true }).click();
+    await removeDrawings.click();
     assert.deepEqual(await counts(), [0, i]);
     await page.keyboard.press('Control+z');
     await page.getByRole('button', { name: 'Remove objects' }).click();

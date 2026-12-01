@@ -30,6 +30,7 @@ Twelve Data and OANDA were removed at the owner's request. Dukascopy was discuss
 | Chart | 12 chart types, 1s–12M and custom intervals, history paging, live updates, reconnection, status label, log and percent scales, countdown, bid/ask, session separators, time zones, date ranges, colours, optional animations |
 | Drawings | 40 tools: lines, channel, Fibonacci, Gann fan, harmonic and Elliott patterns, positions, measure, brush, shapes, text, marks, stickers. Settings (style, text, coordinates, levels), templates, favourites toolbar, cursor modes including eraser, magnet, stay-in-drawing, lock all, right-click menu, price and time axis labels, object tree, undo/redo |
 | Input | Keyboard shortcuts with help dialog, type a number to change interval, tooltips |
+| Tests | 407 unit, broker, feed, sync and database tests; 67 Chromium browser steps against local stand-ins (passed 1 December) |
 | Indicators | 36, including TDI, Ichimoku, Supertrend, VWAP, period levels, fair value gaps, kill zones |
 | Layouts | 1, 2, 3, 4, 6 or 8 charts with optional sync; saved layouts |
 | Watchlist | Several lists, sections, drag to reorder, columns, sort, import, export, copy |

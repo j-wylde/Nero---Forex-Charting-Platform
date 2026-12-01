@@ -1,6 +1,6 @@
 # Status and roadmap
 
-> Newer state is in [../PROJECT_STATUS.md](../PROJECT_STATUS.md) and [../TODO.md](../TODO.md). The order of work below still applies.
+> Test counts and dates below are old. Newer state is in [../PROJECT_STATUS.md](../PROJECT_STATUS.md) and [../TODO.md](../TODO.md). The order of work below still applies.
 
 Updated 29 November 2026. “Tested” means automated tests against local stand-ins (303 unit, broker, feed, sync and database tests; 56 browser steps in Chromium). On the owner's machine, `check:providers` passed for Binance and Deriv candles on 28 November 2026. **Capital.com, the calendar feed and Deriv's live stream have not been checked against the live services.** Cloud saving has not been run against a hosted Supabase project by the developer.
 

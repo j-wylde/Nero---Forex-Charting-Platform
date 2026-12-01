@@ -1,0 +1,241 @@
+/** Browser steps for text alignment, position fills, the new tools, the right-click menu and keyboard input. */
+import assert from 'node:assert/strict';
+import { holdClock } from './fixtureServer.mjs';
+
+export async function drawingTools({ open, step: run, shot, stored, expectStatus, clickChart, chooseTool }) {
+  const { context, page } = await open({ viewport: { width: 1440, height: 900 } });
+  // Records where text is painted, as a fraction of its canvas, so it can be checked.
+  await context.addInitScript(() => {
+    window.painted = new Map();
+    const original = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+      const m = this.getTransform();
+      window.painted.set(String(text), { x: (m.a * x + m.c * y + m.e) / this.canvas.width, width: this.canvas.width, at: performance.now() });
+      return original.call(this, text, x, y, ...rest);
+    };
+  });
+  let failures = 0;
+  const step = (name, body) => run(name, () => body().catch(async (error) => {
+    failures += 1;
+    await shot(page, `failure-tools-${failures}`);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    throw new Error(`${error.message}\n${error.stack.split('\n').find((l) => l.includes('tools.mjs')) ?? ''}`);
+  }));
+  const BTC = 'BINANCE:BTCUSD';
+  const drawings = async () => (await stored(page)).drawings[BTC] ?? [];
+  const last = async () => (await drawings()).at(-1);
+  const chartBox = () => page.getByTestId('chart').boundingBox();
+  const painted = (pattern) => page.waitForFunction((source) => {
+    const found = [...window.painted].find(([text]) => new RegExp(source).test(text));
+    return found ? { text: found[0], ...found[1] } : null;
+  }, pattern.source, { timeout: 5000 }).then((h) => h.jsonValue());
+  /** Screen columns showing the default drawing blue, near the top of the price pane. */
+  const columns = () => page.evaluate(() => {
+    const out = [];
+    for (const canvas of document.querySelectorAll('[data-testid=chart] canvas')) {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width < 400 || rect.height < 100) continue;
+      const y = Math.round(canvas.height * 0.12);
+      const data = canvas.getContext('2d').getImageData(0, y, canvas.width, 1).data;
+      for (let x = 0; x < canvas.width; x += 1) if (Math.abs(data[x * 4] - 76) < 8 && Math.abs(data[x * 4 + 1] - 141) < 8 && data[x * 4 + 2] > 245) out.push(Math.round(rect.x + x * rect.width / canvas.width));
+    }
+    return out;
+  });
+  const clear = async () => {
+    await page.keyboard.press('Escape');
+    if (!(await drawings()).length) return;
+    await page.getByRole('button', { name: 'Remove objects' }).click();
+    await page.getByRole('button', { name: /^Remove \d+ drawings?$/ }).click();
+  };
+
+  await page.goto('http://127.0.0.1:3100');
+  await expectStatus(page, /Live · Binance BTCUSDT/);
+  await page.waitForTimeout(500);
+  holdClock(true);
+  await page.waitForTimeout(1200);
+
+  await step('text on a ray aligned right reaches the price scale', async () => {
+    await chooseTool(page, 'Lines', 'Ray');
+    await clickChart(page, 0.25, 0.3);
+    await clickChart(page, 0.4, 0.3);
+    await page.getByRole('toolbar', { name: 'Selected drawing' }).getByRole('button', { name: 'Edit text' }).click();
+    await page.getByRole('textbox', { name: 'Text', exact: true }).fill('WEEKLY LOW');
+    await page.getByLabel('Horizontal alignment').selectOption({ label: 'Right' });
+    await page.getByLabel('Vertical alignment').selectOption({ label: 'Middle' });
+    await shot(page, '40a-text-settings');
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.evaluate(() => window.painted.clear());
+    await clickChart(page, 0.6, 0.6);
+    await page.mouse.move(700, 500);
+    const text = await painted(/^WEEKLY LOW$/);
+    assert.ok(text.x > 0.85, JSON.stringify(text));
+    await shot(page, '40b-ray-text-right');
+    await clear();
+  });
+
+  await step('a position stays pending until price reaches its entry', async () => {
+    await page.evaluate(() => window.painted.clear());
+    // The entry is put under the lowest prices on screen.
+    await chooseTool(page, 'Positions', 'Long position');
+    await clickChart(page, 0.8, 0.93);
+    assert.equal((await last()).type, 'long');
+    await painted(/· Pending/);
+    assert.equal(await page.evaluate(() => [...window.painted.keys()].some((t) => /\bOpen\b|Closed/.test(t))), false);
+    await shot(page, '41-position-pending');
+    await clear();
+  });
+
+  await step('multi-point patterns, brush, path, shapes and stickers are placed', async () => {
+    await chooseTool(page, 'Patterns', 'XABCD pattern');
+    for (const [x, y] of [[0.08, 0.5], [0.14, 0.2], [0.2, 0.4], [0.26, 0.25], [0.32, 0.55]]) await clickChart(page, x, y);
+    assert.deepEqual([(await last()).type, (await last()).points.length], ['xabcd', 5]);
+
+    await chooseTool(page, 'Fibonacci', 'Trend-based Fib extension');
+    for (const [x, y] of [[0.4, 0.7], [0.46, 0.5], [0.52, 0.6]]) await clickChart(page, x, y);
+    assert.deepEqual([(await last()).type, (await last()).points.length], ['fibext', 3]);
+
+    await chooseTool(page, 'Shapes', 'Brush');
+    const box = await chartBox();
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.2);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i += 1) await page.mouse.move(box.x + box.width * (0.6 + i * 0.015), box.y + box.height * (0.2 + (i % 2) * 0.08), { steps: 3 });
+    await page.mouse.up();
+    assert.equal((await last()).type, 'brush');
+    assert.ok((await last()).points.length > 5);
+
+    // Enter ends a path, even though the tool was picked from a menu.
+    await chooseTool(page, 'Shapes', 'Path');
+    for (const [x, y] of [[0.6, 0.65], [0.66, 0.5], [0.72, 0.7]]) await clickChart(page, x, y);
+    await page.keyboard.press('Enter');
+    assert.deepEqual([(await last()).type, (await last()).points.length], ['path', 3]);
+
+    await chooseTool(page, 'Shapes', 'Ellipse');
+    await clickChart(page, 0.76, 0.2);
+    await clickChart(page, 0.86, 0.35);
+    assert.equal((await last()).type, 'ellipse');
+
+    await page.getByRole('button', { name: 'Icons and stickers' }).click();
+    await page.getByRole('button', { name: /^Sticker / }).nth(2).click();
+    await clickChart(page, 0.5, 0.85);
+    assert.equal((await last()).type, 'sticker');
+    await page.keyboard.press('Escape');
+    await page.mouse.move(700, 300);
+    await shot(page, '42-new-tools');
+    await clear();
+  });
+
+  await step('the right-click menu acts on a drawing and on the chart', async () => {
+    await chooseTool(page, 'Lines', 'Horizontal line');
+    await clickChart(page, 0.4, 0.4);
+    await page.keyboard.press('Escape');
+    const box = await chartBox();
+    await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.4, { button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Horizontal line actions' });
+    await menu.waitFor();
+    await shot(page, '43a-drawing-menu');
+    await menu.getByRole('menuitem', { name: 'Clone' }).click();
+    assert.equal((await drawings()).length, 2);
+    await page.keyboard.press('Escape');
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.7, { button: 'right' });
+    const chart = page.getByRole('menu', { name: 'Chart actions' });
+    await chart.waitFor();
+    await shot(page, '43b-chart-menu');
+    await chart.getByRole('menuitem', { name: /^Draw horizontal line at / }).click();
+    assert.equal((await drawings()).length, 3);
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.7, { button: 'right' });
+    await page.keyboard.press('Escape');
+    assert.equal(await page.getByRole('menu').count(), 0);
+    await clear();
+  });
+
+  await step('search and indicator dialogs are ready for typing', async () => {
+    await page.getByRole('button', { name: 'Search symbols' }).click();
+    await page.getByRole('textbox', { name: 'Search markets' }).waitFor();
+    await page.keyboard.type('eth');
+    assert.equal(await page.getByRole('textbox', { name: 'Search markets' }).inputValue(), 'eth');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Indicators' }).click();
+    await page.getByRole('textbox', { name: 'Search indicators' }).waitFor();
+    await page.keyboard.type('rsi');
+    assert.equal(await page.getByRole('textbox', { name: 'Search indicators' }).inputValue(), 'rsi');
+    await page.keyboard.press('Escape');
+  });
+
+  await step('typing a number changes the interval; shortcuts have a help dialog', async () => {
+    await clickChart(page, 0.5, 0.5);
+    await page.keyboard.press('1');
+    const input = page.getByRole('textbox', { name: 'Interval' });
+    await input.waitFor();
+    await page.keyboard.type('5');
+    assert.equal(await input.inputValue(), '15');
+    await shot(page, '44-interval');
+    await page.keyboard.press('Enter');
+    await expectStatus(page, /Live/);
+    assert.equal((await stored(page)).chart.timeframe, '15m');
+    await page.keyboard.press('?');
+    await page.getByRole('dialog').getByText('Keyboard shortcuts').waitFor();
+    await shot(page, '45-shortcuts');
+    await page.keyboard.press('Escape');
+  });
+
+  await step('stay in drawing mode, lock all, eraser and animations off', async () => {
+    await page.getByRole('button', { name: 'Stay in drawing mode' }).click();
+    await chooseTool(page, 'Lines', 'Vertical line');
+    await clickChart(page, 0.3, 0.5);
+    await clickChart(page, 0.5, 0.5);
+    assert.equal((await drawings()).length, 2);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Stay in drawing mode' }).click();
+
+    // Changing the pointer must not move the chart under the drawings.
+    const lines = await columns();
+    assert.ok(lines.length >= 2, JSON.stringify(lines));
+    await page.getByRole('button', { name: 'Cursor', exact: true }).click();
+    await page.getByRole('button', { name: 'Eraser', exact: true }).click();
+    const box0 = await chartBox();
+    await page.mouse.move(box0.x + box0.width * 0.15, box0.y + box0.height * 0.5);
+    await page.waitForTimeout(300);
+    assert.deepEqual((await columns()).map((x) => Math.round(x / 3)), lines.map((x) => Math.round(x / 3)));
+    await clickChart(page, 0.5, 0.5);
+    assert.equal((await drawings()).length, 1);
+    await page.getByRole('button', { name: 'Cursor', exact: true }).click();
+    await page.getByRole('button', { name: 'Crosshair', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Lock all drawings' }).click();
+    const before = await last();
+    const box = await chartBox();
+    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.5, { steps: 6 });
+    await page.mouse.up();
+    assert.deepEqual((await last()).points, before.points);
+    await page.getByRole('button', { name: 'Unlock all drawings' }).click();
+
+    await page.getByRole('button', { name: 'Chart settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Canvas' }).click();
+    await page.getByLabel('Animations and momentum scrolling').uncheck();
+    await shot(page, '46-settings-canvas');
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    assert.equal(await page.locator('[data-motion=off]').count() > 0, true);
+    await clear();
+  });
+
+  await step('right-clicking another chart in a layout opens its menu', async () => {
+    await page.getByRole('button', { name: 'Saved layouts' }).click();
+    await page.getByRole('button', { name: /^2 charts/ }).first().click();
+    await page.keyboard.press('Escape');
+    const panes = page.getByTestId('chart');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=chart]').length === 2);
+    await page.waitForTimeout(900);
+    const other = await panes.nth(1).boundingBox();
+    await page.mouse.click(other.x + other.width * 0.5, other.y + other.height * 0.5, { button: 'right' });
+    await page.getByRole('menu', { name: 'Chart actions' }).waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(await page.getByRole('menu', { name: 'Chart actions' }).count(), 1);
+    await shot(page, '47-two-charts-menu');
+  });
+
+  holdClock(false);
+  await context.close();
+}

@@ -28,7 +28,7 @@ export function IntervalDialog() {
           useWorkspace.getState().setTimeframe(tf.id);
           close();
         }}>
-        <input autoFocus aria-label="Interval" aria-invalid={value !== '' && !tf} className="field !h-11 text-center text-lg font-semibold"
+        <input autoFocus data-autofocus aria-label="Interval" aria-invalid={value !== '' && !tf} className="field !h-11 text-center text-lg font-semibold"
           value={value} onChange={(e) => setValue(e.target.value)}
           // The typed first character stays, with the cursor after it.
           onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)} />

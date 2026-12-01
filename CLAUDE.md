@@ -84,6 +84,8 @@ tests              vitest files and e2e/ (Playwright scripts)
 ```
 
 - The chart lives outside React rendering; ticks must not re-render the UI.
+- Inside `ui/Dialog`, mark the field to focus with `data-autofocus` (plain `autoFocus` is lost when the dialog opens).
+- Browser tests are `tests/e2e/`: `run.mjs` plus `features.mjs`, `extras.mjs`, `tools.mjs`.
 - A new persisted workspace field needs: default, sanitiser, `PERSISTED_KEYS`, and the preference keys in `lib/persistence/sync.ts`.
 - A new drawing tool needs: type, meta and defaults in `lib/drawings/model.ts`; drawing and hit test in `chart/shapes/`; an icon in `components/icons/ToolIcons.tsx`; a toolbar group. `tests/drawing-tools.test.ts` then checks it automatically.
 - Tooltips use `data-tip` (and `data-tip-side`), not `title`.

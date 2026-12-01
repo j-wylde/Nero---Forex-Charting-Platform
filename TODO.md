@@ -4,10 +4,9 @@ In priority order. Update after every piece of work.
 
 ## Now
 
-- [ ] Run `npm run test:e2e` on the current code and fix what fails (not run since the 30 Nov drawing-tool and UI changes)
-- [ ] Add browser steps: new tools, right-click menu, interval dialog, ray text at right/middle, pending position, animations switch
-- [ ] Check screenshots: dark, light and phone
-- [ ] Owner: push the delivered files to GitHub
+- [ ] Push the 1 December follow-up commit (needs the owner's approval)
+- [ ] Owner: confirm the ray-text and pending-position fixes
+- [ ] Browser steps for the drawing tools that have none yet (touch long press too)
 
 ## Before launch
 
