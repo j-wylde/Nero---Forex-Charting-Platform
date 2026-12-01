@@ -6,21 +6,24 @@ interface Props {
   min: number;
   max: number;
   onChange: (value: number) => void;
+  label?: string;
+  /** Shows a grip, for an edge whose dragging would otherwise go unnoticed. */
+  grip?: boolean;
 }
 
 /** Drag or arrow-key resizer on the leading edge of a right or bottom panel. */
-export function ResizeHandle({ axis, value, min, max, onChange }: Props) {
+export function ResizeHandle({ axis, value, min, max, onChange, label = 'Resize panel', grip }: Props) {
   const clamp = (v: number) => Math.round(Math.max(min, Math.min(max, v)));
   return (
     <div
       role="separator"
       tabIndex={0}
-      aria-label="Resize panel"
+      aria-label={label}
       aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'}
       aria-valuenow={value}
       aria-valuemin={min}
       aria-valuemax={max}
-      className={`absolute z-20 touch-none hover:bg-accent/50 ${axis === 'x' ? 'inset-y-0 -left-0.5 hidden w-1 lg:block' : 'inset-x-0 -top-0.5 h-1'} cursor-grab active:cursor-grabbing`}
+      className={`absolute z-20 touch-none hover:bg-accent/50 ${axis === 'x' ? 'inset-y-0 -left-0.5 hidden w-1 lg:block' : grip ? 'inset-x-0 -top-1.5 flex h-3 items-center justify-center' : 'inset-x-0 -top-0.5 h-1'} cursor-grab active:cursor-grabbing`}
       onKeyDown={(e) => {
         const grow = axis === 'x' ? 'ArrowLeft' : 'ArrowUp';
         const shrink = axis === 'x' ? 'ArrowRight' : 'ArrowDown';
@@ -40,6 +43,8 @@ export function ResizeHandle({ axis, value, min, max, onChange }: Props) {
         target.addEventListener('pointermove', move);
         target.addEventListener('lostpointercapture', stop);
       }}
-    />
+    >
+      {grip && <span aria-hidden className="h-1 w-9 rounded-full bg-mute/50" />}
+    </div>
   );
 }

@@ -487,6 +487,46 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await clear();
   });
 
+  await step('the market panel drags taller and shows performance and seasonals', async () => {
+    const panel = page.getByRole('region', { name: 'Selected market' });
+    const start = await panel.boundingBox();
+    const grip = await page.getByRole('separator', { name: 'Resize market details' }).boundingBox();
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + grip.width / 2, grip.y - 330, { steps: 8 });
+    await page.mouse.up();
+    const tall = await panel.boundingBox();
+    assert.ok(tall.height > start.height + 250, JSON.stringify({ start, tall }));
+    assert.ok(Math.abs((await stored(page)).panels.detailsHeight - tall.height) < 3);
+    const performance = panel.getByRole('region', { name: 'Performance' });
+    await performance.getByText('YTD').waitFor();
+    assert.equal((await performance.locator('dd').allInnerTexts()).filter((t) => /^[+−]\d+\.\d\d%$/.test(t)).length, 6);
+    const chart = panel.getByRole('img', { name: /^Seasonal change by year: 2026/ });
+    await chart.scrollIntoViewIfNeeded();
+    const at = await chart.boundingBox();
+    await page.mouse.move(at.x + at.width * 0.3, at.y + at.height / 2);
+    await panel.getByText(/^\d{1,2} [A-Z][a-z]+$|^[A-Z][a-z]+ \d{1,2}$/).waitFor();
+    await shot(page, '54-market-panel');
+    await panel.getByRole('button', { name: 'More seasonals' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('table').waitFor();
+    assert.equal(await dialog.locator('tbody tr').count(), 5);
+    await shot(page, '55-seasonals');
+    await page.keyboard.press('Escape');
+    // Today's figures stay hidden while replaying the past.
+    await page.getByRole('banner').getByRole('button', { name: 'Bar replay' }).click();
+    const start3 = new Date(Date.now() - 3 * 86_400_000 + 3_600_000).toISOString().slice(0, 13) + ':00';
+    await page.getByLabel('Replay start date').fill(start3);
+    await page.getByRole('button', { name: 'Start here' }).click();
+    await expectStatus(page, /Replay/);
+    await page.getByRole('navigation', { name: 'Side panels' }).getByRole('button', { name: 'Watchlist' }).click();
+    await panel.getByText(/hidden during bar replay/).waitFor();
+    assert.equal(await panel.getByRole('region', { name: 'Performance' }).count(), 0);
+    await page.getByRole('toolbar', { name: 'Bar replay' }).getByRole('button', { name: 'Exit replay' }).click();
+    await expectStatus(page, /Live/);
+    await panel.getByRole('region', { name: 'Performance' }).waitFor();
+  });
+
   await step('right-clicking another chart in a layout opens its menu', async () => {
     await page.getByRole('button', { name: 'Saved layouts' }).click();
     await page.getByRole('button', { name: /^2 charts/ }).first().click();

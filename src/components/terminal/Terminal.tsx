@@ -21,6 +21,7 @@ import { IntervalDialog } from './IntervalDialog';
 import { RightSidebar } from './RightSidebar';
 import { Splash } from './Splash';
 import { SettingsDialog } from './SettingsDialog';
+import { SeasonalsDialog } from '@/components/market/SeasonalsDialog';
 import { ShortcutsDialog } from './ShortcutsDialog';
 import { SymbolSearch } from './SymbolSearch';
 import { ThemePrompt } from './ThemePrompt';
@@ -87,6 +88,7 @@ export function Terminal() {
       {(dialog === 'search' || dialog === 'watch-search') && <SymbolSearch />}
       {dialog === 'indicators' && <IndicatorDialog />}
       {dialog === 'settings' && <SettingsDialog />}
+      {dialog === 'seasonals' && <SeasonalsDialog />}
       {editing && <IndicatorSettings key={editing} uid={editing} />}
       {editingDrawing && <DrawingSettings key={editingDrawing} id={editingDrawing} />}
       {editingScript && <ScriptInputs key={editingScript} uid={editingScript} />}

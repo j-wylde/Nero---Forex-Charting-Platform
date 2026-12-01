@@ -11,7 +11,7 @@ import type { ReplaySession } from '@/lib/replay/session';
 import { useWorkspace } from './workspace';
 
 export type DialogName =
-  | 'search' | 'watch-search' | 'indicators' | 'settings' | 'screener' | 'shortcuts' | 'interval' | null;
+  | 'search' | 'watch-search' | 'indicators' | 'settings' | 'screener' | 'shortcuts' | 'interval' | 'seasonals' | null;
 
 /** The right-click menu of a chart: where it was opened and what was there. */
 export type ChartMenu = ContextRequest & { pane: number };

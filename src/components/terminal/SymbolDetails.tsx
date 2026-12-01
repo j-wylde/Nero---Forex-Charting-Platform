@@ -5,6 +5,7 @@ import { formatPrice } from '@/chart/format';
 import { fetchQuotes } from '@/lib/feed/api';
 import { marketState } from '@/lib/market/sessions';
 import { CATEGORY_LABELS, listingsFor, SOURCE_NAMES } from '@/lib/market/symbols';
+import { SymbolInsights } from '@/components/market/SymbolInsights';
 import { rememberMarkets, useMarket } from '@/store/markets';
 import { useReplay } from '@/store/replay';
 import { useWorkspace } from '@/store/workspace';
@@ -63,6 +64,9 @@ export function SymbolDetails() {
           </div>
         </div>
       )}
+      <div className="mt-3 border-t border-line pt-1">
+        <SymbolInsights symbol={symbol} price={quote?.price ?? null} />
+      </div>
       {market.note && <p className="mt-3 text-mute">{market.note}</p>}
       {market.category !== 'crypto' && market.category !== 'synthetics' && (
         <p className="mt-2 text-mute">Exchange holidays are not modelled. Forex volume is the broker’s tick count.</p>

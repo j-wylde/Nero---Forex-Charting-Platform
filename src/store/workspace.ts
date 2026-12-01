@@ -85,7 +85,11 @@ export interface PanelState {
   bottomOpen: boolean;
   bottomTab: BottomTab;
   bottomHeight: number;
+  /** Height of the market details under the watchlist. */
+  detailsHeight: number;
 }
+
+export const DETAILS_HEIGHT = { min: 120, initial: 250, max: 1200 } as const;
 
 export interface Watchlist {
   /** Unique, and the identity used in cloud storage. */
@@ -289,7 +293,7 @@ export function defaultPersisted(): PersistedState {
     activeWatchlist: MAIN_LIST,
     watchColumns: ['price', 'change', 'changePercent'],
     collapsedSections: [],
-    panels: { rightOpen: true, rightTab: 'watchlist', rightWidth: 320, bottomOpen: false, bottomTab: 'data', bottomHeight: 200 },
+    panels: { rightOpen: true, rightTab: 'watchlist', rightWidth: 320, bottomOpen: false, bottomTab: 'data', bottomHeight: 200, detailsHeight: DETAILS_HEIGHT.initial },
     drawings: {},
     watchlists: [{ name: MAIN_LIST, symbols: [
       '###Forex', 'DERIV:EURUSD', 'DERIV:GBPUSD', 'DERIV:USDJPY',
@@ -433,6 +437,7 @@ export function sanitizePersisted(input: LegacyState | undefined): PersistedStat
   const panels = { ...base.panels, ...(s.panels ?? {}) };
   if (!BOTTOM_TABS.includes(panels.bottomTab)) panels.bottomTab = 'data';
   if (!RIGHT_TABS.includes(panels.rightTab)) panels.rightTab = 'watchlist';
+  if (!(panels.detailsHeight >= DETAILS_HEIGHT.min && panels.detailsHeight <= DETAILS_HEIGHT.max)) panels.detailsHeight = DETAILS_HEIGHT.initial;
   return {
     chart,
     multi: sanitizeMulti(s.multi, chart),
