@@ -91,9 +91,17 @@ export function useDraggable(storageKey: string) {
     },
   };
 
+  /** Returns the panel to the place CSS gives it. */
+  const reset = () => {
+    grab.current = null;
+    setPosition(null);
+    safeStorage.removeItem(storageKey);
+  };
+
   return {
     ref: attach,
     handle,
+    reset,
     style: position ? { left: position.x, top: position.y } : undefined,
   };
 }

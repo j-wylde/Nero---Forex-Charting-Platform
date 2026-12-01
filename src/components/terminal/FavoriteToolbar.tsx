@@ -37,7 +37,7 @@ function Bar() {
         placement ? '' : 'inset-x-0 top-12 mx-auto'
       }`}>
       <button type="button" data-drag-handle aria-label="Move favourites toolbar (drag, or use the arrow keys)"
-        className="flex h-9 w-5 shrink-0 cursor-grab touch-none items-center justify-center text-mute hover:text-ink">
+        className="flex h-9 w-5 shrink-0 cursor-grab touch-none items-center justify-center text-mute hover:text-ink active:cursor-grabbing">
         <GripVertical size={16} />
       </button>
       <div className="flex min-w-0 items-center overflow-x-auto">

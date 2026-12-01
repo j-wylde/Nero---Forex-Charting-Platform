@@ -6,7 +6,7 @@ import {
 } from '@/lib/drawings/model';
 import type { TextBox } from '@/lib/drawings/text';
 import type { Candle } from '@/lib/market/types';
-import { drawShape, handleCursor, handlePoints, hitFill, hitShape, type Projection } from './drawShapes';
+import { drawShape, handlePoints, hitFill, hitShape, type Projection } from './drawShapes';
 import { formatPrice } from './format';
 import type { ChartColors } from './theme';
 
@@ -101,6 +101,9 @@ export class DrawingLayer {
   private zoom: { from: number; to: number } | null = null;
   private erasing = false;
   private press: { timer: ReturnType<typeof setTimeout>; at: Point } | null = null;
+  /** Where the chart itself was pressed, and whether it is being dragged. */
+  private panFrom: Point | null = null;
+  private panning = false;
   private longPressed = 0;
   private prices: ISeriesPrimitiveAxisView[] = [];
   private times: ISeriesPrimitiveAxisView[] = [];
@@ -172,11 +175,26 @@ export class DrawingLayer {
     if (!held) this.setCursor();
   }
 
-  setCursor(shape?: string) {
-    const { tool, zooming } = this.state;
+  /**
+   * An open hand over a drawing that can be dragged, a closed one while it or
+   * the chart is dragged, and otherwise the chosen pointer.
+   */
+  setCursor() {
+    this.element.style.cursor = this.cursorNow();
+  }
+
+  private cursorNow(): string {
+    const { tool, zooming, locked, drawings } = this.state;
     const pointer = this.host.cursor();
-    this.element.style.cursor = shape ??
-      (tool || zooming || pointer === 'cross' ? 'crosshair' : pointer === 'eraser' ? ERASER : 'default');
+    if (this.drag || this.panning) return 'grabbing';
+    if (tool || zooming) return 'crosshair';
+    if (pointer === 'eraser') return ERASER;
+    if (this.hovered !== null) {
+      const over = drawings.find((d) => d.id === this.hovered);
+      // A locked drawing can still be clicked, to select it.
+      if (over) return over.locked || locked ? 'pointer' : 'grab';
+    }
+    return pointer === 'cross' ? 'crosshair' : 'default';
   }
 
   paint(ctx: CanvasRenderingContext2D, width: number, height: number) {
@@ -459,7 +477,8 @@ export class DrawingLayer {
     if (hit && !hit.drawing.locked && !this.state.locked) {
       this.drag = { original: hit.drawing, handle: hit.handle, start: point, draft: null };
       this.lockScroll(true);
-    }
+      this.setCursor();
+    } else this.panFrom = point;
     if (event.pointerType === 'touch') this.startPress(event, point);
   };
 
@@ -497,23 +516,24 @@ export class DrawingLayer {
       return;
     }
     if (this.host.cursor() === 'eraser' && !this.state.zooming) {
+      this.hovered = null;
       this.setCursor();
       if (this.erasing) this.erase(point, event.pointerType);
       return;
     }
     if (!this.drag) {
-      const hit = this.target(point, event.pointerType);
-      const id = hit?.drawing.id ?? null;
-      this.setCursor(
-        !hit || hit.drawing.locked || this.state.locked ? (hit ? 'pointer' : undefined)
-          : hit.handle === null ? 'move' : handleCursor(hit.drawing, hit.handle, this.projection()),
-      );
-      if (id !== this.hovered) {
-        this.hovered = id;
-        this.host.refresh();
+      if (this.panFrom && event.buttons & 1) {
+        this.panning ||= Math.hypot(point.x - this.panFrom.x, point.y - this.panFrom.y) > 3;
+        if (this.panning) return this.setCursor();
       }
+      const id = this.target(point, event.pointerType)?.drawing.id ?? null;
+      const changed = id !== this.hovered;
+      this.hovered = id;
+      this.setCursor();
+      if (changed) this.host.refresh();
       return;
     }
+    this.setCursor();
     const { original, handle, start } = this.drag;
     // A small dead zone keeps a click or double click from nudging the shape.
     if (!this.drag.draft && Math.hypot(point.x - start.x, point.y - start.y) < 3) return;
@@ -621,6 +641,11 @@ export class DrawingLayer {
 
   private up = (event: PointerEvent) => {
     this.endPress();
+    this.panFrom = null;
+    if (this.panning) {
+      this.panning = false;
+      this.setCursor();
+    }
     if (this.zoom) {
       const { from, to } = this.zoom;
       this.zoom = null;
@@ -668,6 +693,7 @@ export class DrawingLayer {
     const { draft } = this.drag;
     this.drag = null;
     this.lockScroll(false);
+    this.setCursor();
     if (draft) {
       this.state.drawings = this.state.drawings.map((d) => (d.id === draft.id ? draft : d));
       this.buildLabels();
@@ -682,7 +708,10 @@ export class DrawingLayer {
     this.zoom = null;
     this.brush = null;
     this.drag = null;
+    this.panFrom = null;
+    this.panning = false;
     this.lockScroll(this.busy);
+    this.setCursor();
     this.host.refresh();
   };
 

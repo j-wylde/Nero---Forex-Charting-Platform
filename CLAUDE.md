@@ -89,4 +89,5 @@ tests              vitest files and e2e/ (Playwright scripts)
 - A new persisted workspace field needs: default, sanitiser, `PERSISTED_KEYS`, and the preference keys in `lib/persistence/sync.ts`.
 - A new drawing tool needs: type, meta and defaults in `lib/drawings/model.ts`; drawing and hit test in `chart/shapes/`; an icon in `components/icons/ToolIcons.tsx`; a toolbar group. `tests/drawing-tools.test.ts` then checks it automatically.
 - Tooltips use `data-tip` (and `data-tip-side`), not `title`.
+- Anything draggable shows `cursor-grab` (and `grabbing` while dragged). Dialogs drag by their header (`ui/useDialogDrag`), floating bars with `ui/useDraggable`.
 - Animations must respect `html[data-motion='off']` and `prefers-reduced-motion`.

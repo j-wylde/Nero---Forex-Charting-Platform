@@ -1,6 +1,6 @@
 'use client';
 
-import { Pause, Play, SkipBack, SkipForward, X } from 'lucide-react';
+import { GripVertical, PanelBottom, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatPrice, formatTime } from '@/chart/format';
 import { findSymbol, tickerOf } from '@/lib/market/symbols';
@@ -11,6 +11,7 @@ import { useActivePane } from '@/store/runtime';
 import { useWorkspace } from '@/store/workspace';
 import { IconButton } from '@/components/ui/IconButton';
 import { Select } from '@/components/ui/Fields';
+import { useDraggable } from '@/components/ui/useDraggable';
 
 function StartPicker() {
   const [date, setDate] = useState('');
@@ -92,6 +93,8 @@ export function ReplayBar() {
   const playing = useReplay((s) => s.playing);
   const speed = useReplay((s) => s.speed);
   const positionOpen = useReplay((s) => s.position !== null);
+  // Docked under the chart until it is dragged out over it.
+  const { ref, style: placement, handle, reset } = useDraggable('forexcharts.replayBar');
 
   // A step is scheduled only after the previous one finished loading.
   useEffect(() => {
@@ -114,7 +117,13 @@ export function ReplayBar() {
 
   if (status === 'off') return null;
   return (
-    <div role="toolbar" aria-label="Bar replay" className="flex shrink-0 flex-wrap items-center gap-1.5 border-t border-line bg-panel px-2 py-1">
+    <div ref={ref} role="toolbar" aria-label="Bar replay" style={placement} {...handle}
+      className={`flex cursor-grab flex-wrap items-center gap-1.5 bg-panel px-2 py-1 active:cursor-grabbing ${
+        placement ? 'absolute z-20 w-max max-w-[calc(100%-1rem)] rounded-lg border border-line shadow-xl shadow-black/30' : 'shrink-0 border-t border-line'}`}>
+      <button type="button" data-drag-handle aria-label="Move replay bar (drag, or use the arrow keys)"
+        className="flex h-8 w-4 shrink-0 cursor-grab touch-none items-center justify-center text-mute hover:text-ink active:cursor-grabbing">
+        <GripVertical size={16} />
+      </button>
       {status === 'picking' ? (
         <StartPicker />
       ) : (
@@ -129,6 +138,7 @@ export function ReplayBar() {
         </>
       )}
       <span className="flex-1" />
+      {placement && <IconButton label="Dock replay bar" onClick={reset}><PanelBottom size={18} /></IconButton>}
       <IconButton label="Exit replay" onClick={() => useReplay.getState().exit()}><X size={20} /></IconButton>
     </div>
   );

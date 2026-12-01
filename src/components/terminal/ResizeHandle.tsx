@@ -20,7 +20,7 @@ export function ResizeHandle({ axis, value, min, max, onChange }: Props) {
       aria-valuenow={value}
       aria-valuemin={min}
       aria-valuemax={max}
-      className={`absolute z-20 touch-none hover:bg-accent/50 ${axis === 'x' ? 'inset-y-0 -left-0.5 hidden w-1 cursor-col-resize lg:block' : 'inset-x-0 -top-0.5 h-1 cursor-row-resize'}`}
+      className={`absolute z-20 touch-none hover:bg-accent/50 ${axis === 'x' ? 'inset-y-0 -left-0.5 hidden w-1 lg:block' : 'inset-x-0 -top-0.5 h-1'} cursor-grab active:cursor-grabbing`}
       onKeyDown={(e) => {
         const grow = axis === 'x' ? 'ArrowLeft' : 'ArrowUp';
         const shrink = axis === 'x' ? 'ArrowRight' : 'ArrowDown';

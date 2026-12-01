@@ -207,10 +207,10 @@ export function Watchlist() {
     const select = () => { actions.setSymbol(id); if (window.innerWidth < 1024) actions.setPanels({ rightOpen: false }); };
     return (
       <li key={id} data-symbol={id} title={title} style={template} onClick={select} {...dragProps(id, !sort)}
-        className={`group relative grid h-[30px] cursor-pointer items-center gap-x-1 px-2.5 pointer-coarse:h-10 ${touchTrack} ${
+        className={`group relative grid h-[30px] items-center gap-x-1 px-2.5 pointer-coarse:h-10 ${sort ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'} ${touchTrack} ${
           id === current ? 'bg-accent-soft shadow-[inset_0_0_0_1px_var(--accent)]' : 'hover:bg-hover'
         } ${dropMark(id)}`}>
-        <button type="button" className="flex h-full min-w-0 items-center gap-2 text-left" aria-current={id === current || undefined}
+        <button type="button" className="flex h-full min-w-0 cursor-[inherit] items-center gap-2 text-left" aria-current={id === current || undefined}
           onKeyDown={(e: KeyboardEvent) => {
             if (sort || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
             e.preventDefault();
@@ -276,14 +276,14 @@ export function Watchlist() {
     const closed = folded(section);
     return (
       <li key={section} {...dragProps(section, true)}
-        className={`group flex h-[30px] items-center gap-1 border-t border-line pr-1 pl-1.5 text-[11px] text-mute first:border-t-0 pointer-coarse:h-10 ${dropMark(section)}`}>
+        className={`group flex h-[30px] cursor-grab items-center gap-1 border-t border-line pr-1 pl-1.5 text-[11px] text-mute first:border-t-0 active:cursor-grabbing pointer-coarse:h-10 ${dropMark(section)}`}>
         <button type="button" aria-expanded={!closed} onClick={() => actions.toggleSection(section)}
           onKeyDown={(e) => {
             if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
             e.preventDefault();
             nudgeSection(section, e.key === 'ArrowUp' ? -1 : 1);
           }}
-          className="flex h-full min-w-0 flex-1 items-center gap-1 text-left hover:text-ink">
+          className="flex h-full min-w-0 flex-1 cursor-[inherit] items-center gap-1 text-left hover:text-ink">
           {closed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
           <span className="truncate font-semibold tracking-wide uppercase">{title}</span>
           {closed && <span>({count})</span>}

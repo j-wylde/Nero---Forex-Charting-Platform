@@ -47,7 +47,7 @@ export function AlertOverlay({ view, symbol }: { view: RefObject<ChartController
             onPointerDown={grab} onDoubleClick={edit}
             // Enter or Space; pointer clicks are drags, so they are ignored here.
             onClick={(e) => e.detail === 0 && edit()}
-            className="touch-none truncate px-2 leading-6 whitespace-nowrap !cursor-ns-resize">
+            className="touch-none truncate px-2 leading-6 whitespace-nowrap !cursor-grab active:!cursor-grabbing">
             {text}
           </button>
           <button type="button" aria-label={`Delete alert: ${text}`} title="Delete alert"
@@ -61,7 +61,7 @@ export function AlertOverlay({ view, symbol }: { view: RefObject<ChartController
           </button>
         </div>
         <span aria-hidden data-alert-handle onPointerDown={grab} onDoubleClick={edit}
-          className="pointer-events-auto absolute top-0 right-8 grid size-5 -translate-y-1/2 cursor-ns-resize touch-none place-items-center pointer-coarse:size-8">
+          className="pointer-events-auto absolute top-0 right-8 grid size-5 -translate-y-1/2 cursor-grab touch-none place-items-center active:cursor-grabbing pointer-coarse:size-8">
           <span className={`size-3 rounded-full border-2 border-accent ${active ? 'bg-accent' : 'bg-panel'}`} />
         </span>
       </div>

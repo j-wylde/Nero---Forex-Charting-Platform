@@ -124,7 +124,7 @@ export async function chartExtras({ open, step: run, shot, stored, expectStatus,
     let before = await level();
     let y = await rowOf();
     await page.mouse.move(box.x + box.width * 0.3, y + 1);
-    assert.equal(await page.getByTestId('chart').evaluate((e) => e.style.cursor), 'ns-resize');
+    assert.equal(await page.getByTestId('chart').evaluate((e) => e.style.cursor), 'grab');
     await drag({ x: box.x + box.width * 0.3, y: y + 1 }, 0, 70);
     const lower = await level();
     assert.ok(lower < before, `dragging down lowers the level: ${before} -> ${lower}`);

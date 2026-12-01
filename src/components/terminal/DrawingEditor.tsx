@@ -39,7 +39,7 @@ export function DrawingEditor() {
         placement ? '' : 'right-20 bottom-8'
       }`}>
       <button type="button" data-drag-handle aria-label="Move toolbar (drag, or use the arrow keys)"
-        className="flex h-7 w-4 cursor-grab touch-none items-center justify-center text-mute hover:text-ink">
+        className="flex h-7 w-4 cursor-grab touch-none items-center justify-center text-mute hover:text-ink active:cursor-grabbing">
         <GripVertical {...ICON} />
       </button>
       <span className="pr-1.5 text-xs text-mute select-none">{DRAWING_META[type].label}</span>

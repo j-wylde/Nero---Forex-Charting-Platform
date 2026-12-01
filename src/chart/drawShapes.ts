@@ -229,25 +229,6 @@ export function handlePoints(drawing: Drawing, view: Projection): Point[] {
   return points;
 }
 
-export function handleCursor(drawing: Drawing, index: number, view?: Projection | null): string {
-  if (isBox(drawing.type)) {
-    const handle = BOX_HANDLES[index];
-    if (!handle) return 'pointer';
-    if (handle.time === null) return 'ns-resize';
-    if (handle.price === null) return 'ew-resize';
-    if (!view) return 'pointer';
-    // The diagonal arrow follows where the corner currently is on screen.
-    const points = handlePoints(drawing, view);
-    const other = points[index ^ 1];
-    return (points[index].x - other.x) * (points[index].y - other.y) > 0 ? 'nwse-resize' : 'nesw-resize';
-  }
-  if (drawing.type === 'hline') return 'ns-resize';
-  if (drawing.type === 'vline') return 'ew-resize';
-  if (drawing.type === 'hray' || drawing.type === 'cross' || DRAWING_META[drawing.type].mode === 'free') return 'move';
-  if (isPosition(drawing.type)) return index === 3 ? 'ew-resize' : index === 0 ? 'move' : 'ns-resize';
-  return 'pointer';
-}
-
 /** Degrees of a line on screen, measured anticlockwise from horizontal. */
 export const screenAngle = (a: Point, b: Point) => (Math.atan2(a.y - b.y, b.x - a.x) * 180) / Math.PI;
 

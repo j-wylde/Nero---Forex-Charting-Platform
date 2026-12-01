@@ -362,6 +362,99 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await page.getByRole('navigation', { name: 'Side panels' }).getByRole('button', { name: 'Watchlist' }).click();
   });
 
+  await step('draggable things show a hand; dialogs and the replay bar can be dragged', async () => {
+    await clear();
+    const box = await chartBox();
+    /** The cursor actually shown at a screen position. */
+    const cursorAt = (x, y) => page.evaluate(([px, py]) => getComputedStyle(document.elementFromPoint(px, py)).cursor, [x, y]);
+    const centre = async (locator) => {
+      const b = await locator.boundingBox();
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    await page.keyboard.press('Alt+h');
+    await clickChart(page, 0.5, 0.3);
+    await page.keyboard.press('Escape');
+    const on = { x: box.x + box.width * 0.4, y: box.y + box.height * 0.3 };
+    const off = { x: box.x + box.width * 0.4, y: box.y + box.height * 0.6 };
+    await page.mouse.move(off.x, off.y);
+    assert.equal(await cursorAt(off.x, off.y), 'crosshair');
+    await page.mouse.move(on.x, on.y);
+    assert.equal(await cursorAt(on.x, on.y), 'grab');
+    await page.mouse.down();
+    assert.equal(await cursorAt(on.x, on.y), 'grabbing');
+    await page.mouse.move(on.x, on.y + 40, { steps: 5 });
+    assert.equal(await cursorAt(on.x, on.y + 40), 'grabbing');
+    await page.mouse.up();
+    assert.equal(await cursorAt(on.x, on.y + 40), 'grab');
+    // Dragging the chart itself closes the hand too.
+    await page.mouse.move(off.x, off.y);
+    await page.mouse.down();
+    await page.mouse.move(off.x + 60, off.y, { steps: 5 });
+    assert.equal(await cursorAt(off.x + 60, off.y), 'grabbing');
+    await page.mouse.up();
+    await page.mouse.move(off.x + 61, off.y);
+    assert.equal(await cursorAt(off.x + 61, off.y), 'crosshair');
+
+    // The divider above an indicator's own pane is draggable too.
+    await page.getByRole('button', { name: 'Indicators' }).click();
+    await page.getByRole('textbox', { name: 'Search indicators' }).fill('Relative Strength Index');
+    await page.locator('dialog button', { hasText: 'Relative Strength Index' }).first().click();
+    await page.keyboard.press('Escape');
+    const divider = page.locator('[data-price-surface] [style*="cursor: row-resize"]').last();
+    await divider.waitFor({ state: 'attached' });
+    assert.equal(await divider.evaluate((e) => getComputedStyle(e).cursor), 'grab');
+    await page.getByRole('button', { name: 'Undo' }).click();
+
+    const edge = await centre(page.getByRole('separator', { name: 'Resize panel' }).first());
+    assert.equal(await cursorAt(edge.x, edge.y), 'grab');
+    const row = await centre(page.locator('li[data-symbol="BINANCE:ETHUSD"]').getByRole('button').first());
+    assert.equal(await cursorAt(row.x, row.y), 'grab');
+
+    // The settings dialog is dragged by its header and stays on screen.
+    await page.getByRole('button', { name: 'Chart settings', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    const heading = dialog.getByRole('heading', { name: 'Chart settings' });
+    const start = await dialog.boundingBox();
+    let at = await centre(heading);
+    assert.equal(await cursorAt(at.x, at.y), 'grab');
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x - 300, at.y - 50, { steps: 6 });
+    await page.mouse.up();
+    const moved = await dialog.boundingBox();
+    assert.ok(Math.abs(moved.x - (start.x - 300)) < 3 && Math.abs(moved.y - (start.y - 50)) < 3, JSON.stringify({ start, moved }));
+    assert.ok(Math.abs(moved.width - start.width) < 2, 'the dialog keeps its width');
+    await dialog.getByRole('tab', { name: 'Canvas' }).click();
+    await shot(page, '51-dialog-dragged');
+    at = await centre(heading);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(-400, 2000, { steps: 6 });
+    await page.mouse.up();
+    const cornered = await dialog.boundingBox();
+    const view = page.viewportSize();
+    assert.ok(cornered.x >= 0 && cornered.y + cornered.height <= view.height + 1, JSON.stringify(cornered));
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+
+    // The replay bar can be pulled out over the chart and docked again.
+    await page.getByRole('banner').getByRole('button', { name: 'Bar replay' }).click();
+    const bar = page.getByRole('toolbar', { name: 'Bar replay' });
+    const docked = await bar.boundingBox();
+    const grip = await centre(bar.getByRole('button', { name: /^Move replay bar/ }));
+    await page.mouse.move(grip.x, grip.y);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + 80, grip.y - 300, { steps: 6 });
+    await page.mouse.up();
+    const floating = await bar.boundingBox();
+    assert.ok(floating.y < docked.y - 200, JSON.stringify({ docked, floating }));
+    await shot(page, '52-replay-floating');
+    await bar.getByRole('button', { name: 'Dock replay bar' }).click();
+    assert.ok(Math.abs((await bar.boundingBox()).y - docked.y) < 3);
+    await bar.getByRole('button', { name: 'Exit replay' }).click();
+    await expectStatus(page, /Live/);
+    await clear();
+  });
+
   await step('right-clicking another chart in a layout opens its menu', async () => {
     await page.getByRole('button', { name: 'Saved layouts' }).click();
     await page.getByRole('button', { name: /^2 charts/ }).first().click();
