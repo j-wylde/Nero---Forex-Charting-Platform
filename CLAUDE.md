@@ -33,13 +33,13 @@ You usually cannot see your own usage meter, so **do not wait for 90–95%**. Af
 - GitHub `j-wylde/Nero---Forex-Charting-Platform`, branch `main`, is the shared source of truth.
 - No force push, history rewrite, branch deletion or other destructive command without explicit permission.
 - Do not create unnecessary branches. One account works at a time.
-- Small, descriptive commits. Do not push without the owner's approval.
+- Small, descriptive commits. On 1 December the owner asked for finished, tested work to be pushed to `main` (no zip needed). Say what is and is not tested in the commit message.
 - Never commit `.env`, `.env.local` or any key. `.gitignore` covers them; check `git status` anyway.
 
 ## The owner
 
 - Frontend developer: React, Next.js, TypeScript, Tailwind CSS, VS Code.
-- Delivery: if a change touches only some files, give just those files and where each goes. If it affects the whole project, give the whole project as a zip.
+- Delivery: push to GitHub; the owner pulls. Zip or single files only if pushing is impossible.
 - Deadline pressure: fix reported bugs first, keep working features working.
 - Reports bugs with TradingView screenshots as the behaviour to match. Match the workflow, keep **our own name, colours and icons**. Never copy TradingView's logo, icons, assets or code.
 
