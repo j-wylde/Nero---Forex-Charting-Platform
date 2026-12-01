@@ -5,9 +5,9 @@ Updated 1 December 2026, about 03:20 Africa/Lagos. **Check the code before trust
 ## Repository state
 
 - GitHub `main`: commit `06d02be` was pushed on 1 December with the owner's approval (drawing tools, alerts, watchlist, UI polish, these documents). Push access works since the owner installed the Claude GitHub App.
-- **After `06d02be`:** one follow-up commit (browser-test updates and three bug fixes below) awaits the owner's approval to push. If `git log` on GitHub still ends at `06d02be`, the follow-up is not there: the owner has the changed files.
+- The follow-up `d1555fe` (browser-test updates and the three bug fixes below) was pushed the same day, after this session's automatic end-of-turn check asked for unpushed commits to be pushed. Nothing is waiting to be committed or pushed.
 
-## Test state of the follow-up code
+## Test state of `d1555fe`
 
 | Check | Result |
 |---|---|
@@ -44,7 +44,7 @@ Updated 1 December 2026, about 03:20 Africa/Lagos. **Check the code before trust
 
 ## Next actions, in order
 
-1. If the follow-up commit is not on GitHub, get the owner's approval and push it.
+1. Run `git pull` and check `git log` includes `d1555fe`.
 2. Ask the owner to check both reported bugs, run `npm run check:providers` on a weekday, and report anything that differs with live data.
 3. Continue with `TODO.md`.
 

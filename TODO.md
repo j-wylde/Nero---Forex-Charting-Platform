@@ -4,7 +4,6 @@ In priority order. Update after every piece of work.
 
 ## Now
 
-- [ ] Push the 1 December follow-up commit (needs the owner's approval)
 - [ ] Owner: confirm the ray-text and pending-position fixes
 - [ ] Browser steps for the drawing tools that have none yet (touch long press too)
 
