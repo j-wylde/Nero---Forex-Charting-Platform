@@ -278,7 +278,7 @@ await step('adds text and deletes a drawing with the keyboard', async () => {
   await chooseTool(page, 'Text', 'Text');
   await clickChart(page, 0.3, 0.12);
   await page.getByRole('textbox', { name: 'Text', exact: true }).fill('Buy-side liquidity');
-  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Ok', exact: true }).click();
   assert.equal((await stored(page)).drawings['BINANCE:BTCUSD'].at(-1).text, 'Buy-side liquidity');
   await page.getByRole('button', { name: 'Horizontal line', exact: false }).count();
   await page.keyboard.press('Alt+h');

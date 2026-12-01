@@ -62,7 +62,7 @@ export async function newFeatures({ open, step: run, shot, stored, expectStatus,
     await page.getByLabel('Horizontal alignment', { exact: true }).selectOption({ label: 'Left' });
     await page.getByLabel('Vertical alignment', { exact: true }).selectOption({ label: 'Top' });
     await shot(page, '10-text-settings');
-    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Ok', exact: true }).click();
     const rect = (await drawings())[1];
     assert.deepEqual([rect.textStyle.h, rect.textStyle.v, rect.textStyle.bold], ['left', 'top', true]);
     // Settings dialog switches the middle line off and on again.
@@ -70,7 +70,7 @@ export async function newFeatures({ open, step: run, shot, stored, expectStatus,
     await page.getByRole('checkbox', { name: 'Middle line', exact: true }).uncheck();
     assert.equal((await drawings())[1].options.middleLine, false);
     await page.getByRole('checkbox', { name: 'Middle line', exact: true }).check();
-    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Ok', exact: true }).click();
     await page.keyboard.press('Escape');
   });
 

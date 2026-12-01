@@ -10,6 +10,12 @@ import { useWorkspace } from '@/store/workspace';
 /** Places where key presses belong to the control, not the chart. Colour pickers and tick boxes take no text. */
 const TYPING = 'input:not([type=color], [type=checkbox], [type=radio], [type=range]), textarea, select, [contenteditable="true"], dialog';
 
+/** Bars to the right and pixels down for each arrow key. */
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+/** Controls that use the arrow keys themselves. */
+const ARROW_USERS = '[role=menu], [role=slider], [role=separator], [role=tablist], [role=listbox], input';
+
 // Matched by physical key, as Alt changes the typed character on some systems.
 const ALT_TOOLS = Object.fromEntries(
   Object.entries(TOOL_SHORTCUTS).map(([tool, letter]) => [`Key${letter}`, tool as DrawingType]),
@@ -69,6 +75,18 @@ export function useShortcuts() {
       if (/^[1-9]$/.test(e.key)) {
         e.preventDefault();
         return runtime.open('interval', e.key);
+      }
+      // Arrow keys move the selected drawing a bar or a pixel; with Shift, ten.
+      const arrow = ARROWS[e.key];
+      if (arrow && w.selectedDrawing && !e.defaultPrevented && !target.closest(ARROW_USERS)) {
+        e.preventDefault();
+        const drawing = w.drawings[w.chart.symbol]?.find((d) => d.id === w.selectedDrawing);
+        if (!drawing || drawing.locked || w.lockDrawings) return;
+        const steps = e.shiftKey ? 10 : 1;
+        const moved = activePane().controller?.drawings.nudged(drawing, arrow[0] * steps, arrow[1] * steps);
+        // Presses close together become a single undo step.
+        if (moved) w.updateDrawing(drawing.id, { points: moved.points });
+        return;
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && w.selectedDrawing) {
         e.preventDefault();

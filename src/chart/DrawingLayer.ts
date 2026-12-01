@@ -23,6 +23,8 @@ export interface DrawingHost {
   chart(): IChartApi;
   series(): ISeriesApi<SeriesType> | null;
   candles(): Candle[];
+  /** False for drawings switched off on this chart's interval. */
+  visible(drawing: Drawing): boolean;
   step(): number;
   colors(): ChartColors;
   precision(): number;
@@ -56,6 +58,8 @@ export interface DrawingState {
   locked: boolean;
   /** The next drag picks a time range to zoom into. */
   zooming: boolean;
+  /** The "hide all drawings" switch. */
+  hideAll: boolean;
 }
 
 interface Drag {
@@ -79,7 +83,7 @@ const ERASER = `url("data:image/svg+xml,${encodeURIComponent(
 )}") 6 18, pointer`;
 
 const IDLE: DrawingState = {
-  drawings: [], selected: null, tool: null, magnet: false, styles: {}, stay: false, locked: false, zooming: false,
+  drawings: [], selected: null, tool: null, magnet: false, styles: {}, stay: false, locked: false, zooming: false, hideAll: false,
 };
 
 /** Pointer interaction and rendering for drawing objects on the price pane. */
@@ -181,7 +185,7 @@ export class DrawingLayer {
     const colors = this.host.colors();
     const { drawings, selected, tool, styles } = this.state;
     for (const drawing of drawings) {
-      if (drawing.hidden) continue;
+      if (!this.shown(drawing)) continue;
       const shown = this.drag?.draft?.id === drawing.id ? this.drag.draft : drawing;
       this.textBoxes.set(drawing.id, drawShape(ctx, shown, view, colors, drawing.id === selected, drawing.id === this.hovered));
     }
@@ -207,11 +211,28 @@ export class DrawingLayer {
     }
   }
 
+  private shown(drawing: Drawing) {
+    return !drawing.hidden && !this.state.hideAll && this.host.visible(drawing);
+  }
+
+  /** Redoes the scale labels after the interval or chart type changes. */
+  relabel() {
+    this.buildLabels();
+  }
+
+  /** The drawing moved by whole bars and by screen pixels, as the arrow keys do. */
+  nudged(drawing: Drawing, bars: number, pixels: number): Drawing | null {
+    const scale = this.host.chart().timeScale();
+    const zero = scale.logicalToCoordinate(0 as Logical) ?? 0;
+    const spacing = (scale.logicalToCoordinate(1 as Logical) ?? zero + 1) - zero;
+    return this.shown(drawing) ? this.translate(drawing, bars * spacing, pixels) : null;
+  }
+
   private buildLabels() {
     const prices: ISeriesPrimitiveAxisView[] = [];
     const times: ISeriesPrimitiveAxisView[] = [];
     for (const drawing of this.state.drawings) {
-      if (drawing.hidden) continue;
+      if (!this.shown(drawing)) continue;
       const { id, type } = drawing;
       const selected = id === this.state.selected;
       const flat = type === 'hline' || type === 'hray' || type === 'cross';
@@ -354,7 +375,7 @@ export class DrawingLayer {
     const view = this.projection();
     if (!view) return null;
     const { drawings, selected, locked } = this.state;
-    const current = drawings.find((d) => d.id === selected && !d.hidden && !d.locked);
+    const current = drawings.find((d) => d.id === selected && this.shown(d) && !d.locked);
     if (current && !locked) {
       const radius = pointerType === 'touch' ? 18 : 8;
       // The closest handle wins, as they crowd together on a small shape.
@@ -371,12 +392,12 @@ export class DrawingLayer {
     }
     for (let i = drawings.length - 1; i >= 0; i -= 1) {
       const d = drawings[i];
-      if (!d.hidden && hitShape(d, view, point, this.textBoxes.get(d.id))) return { drawing: d, handle: null };
+      if (this.shown(d) && hitShape(d, view, point, this.textBoxes.get(d.id))) return { drawing: d, handle: null };
     }
     for (let i = drawings.length - 1; i >= 0; i -= 1) {
       const d = drawings[i];
       // A locked zone lets the chart be dragged through it.
-      if (!d.hidden && !d.locked && !locked && hitFill(d, view, point) && !this.host.claimed(point.x, point.y, pointerType)) {
+      if (this.shown(d) && !d.locked && !locked && hitFill(d, view, point) && !this.host.claimed(point.x, point.y, pointerType)) {
         return { drawing: d, handle: null };
       }
     }

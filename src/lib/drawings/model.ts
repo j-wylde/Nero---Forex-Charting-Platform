@@ -1,5 +1,6 @@
 import type { Candle } from '@/lib/market/types';
 import { uid } from '@/lib/uid';
+import type { Visibility } from './visibility';
 
 export type DrawingType =
   | 'trend' | 'ray' | 'info' | 'extended' | 'angle' | 'hline' | 'hray' | 'vline' | 'cross' | 'arrow' | 'channel'
@@ -82,6 +83,8 @@ export interface Drawing {
   text?: string;
   textStyle?: TextStyle;
   options?: DrawingOptions;
+  /** The intervals this drawing shows on; absent means all of them. */
+  visibility?: Visibility;
 }
 
 /** The look a tool gives to its next drawing. */
@@ -515,7 +518,8 @@ export function isDrawing(value: unknown): value is Drawing {
       (!isPosition(d.type) || d.points.length === 3) &&
       (d.text === undefined || typeof d.text === 'string') &&
       (d.textStyle === undefined || typeof d.textStyle === 'object') &&
-      (d.options === undefined || typeof d.options === 'object'),
+      (d.options === undefined || typeof d.options === 'object') &&
+      (d.visibility === undefined || (typeof d.visibility === 'object' && d.visibility !== null)),
   );
 }
 

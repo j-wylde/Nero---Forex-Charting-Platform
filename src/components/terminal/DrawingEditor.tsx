@@ -5,6 +5,8 @@ import {
   appearance, DRAWING_META, isPosition, supportsExtend, supportsFill, supportsLevels, supportsLineStyle,
   supportsMiddleLine, supportsText, type DrawingOptions, type DrawingStyle,
 } from '@/lib/drawings/model';
+import { visibleOn } from '@/lib/drawings/visibility';
+import { requireTimeframe } from '@/lib/market/timeframes';
 import { draftAlert } from '@/lib/alerts/draft';
 import { supportsDrawingAlert } from '@/lib/alerts/engine';
 import { useRuntime } from '@/store/runtime';
@@ -17,8 +19,10 @@ const ICON = { size: 19, strokeWidth: 1.6 } as const;
 /** Floating toolbar for the selected drawing. It can be dragged anywhere on its chart. */
 export function DrawingEditor() {
   const drawing = useWorkspace((s) => s.drawings[s.chart.symbol]?.find((d) => d.id === s.selectedDrawing));
+  const timeframe = useWorkspace((s) => s.chart.timeframe);
+  const chartType = useWorkspace((s) => s.chart.chartType);
   const { ref, style: placement, handle } = useDraggable('forexcharts.drawingToolbar');
-  if (!drawing) return null;
+  if (!drawing || !visibleOn(drawing.visibility, requireTimeframe(timeframe), chartType)) return null;
   const { updateDrawing, removeDrawing, cloneDrawing } = useWorkspace.getState();
   const look = appearance(drawing);
   const type = drawing.type;

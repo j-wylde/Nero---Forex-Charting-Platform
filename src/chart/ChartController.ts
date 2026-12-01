@@ -4,6 +4,7 @@ import {
   type IChartApi, type IPriceLine, type ISeriesApi, type Logical, type MouseEventParams,
   type SeriesType, type Time, type UTCTimestamp,
 } from 'lightweight-charts';
+import { visibleOn } from '@/lib/drawings/visibility';
 import { heikinAshiBar, isSynthetic, transformCandles, type ChartType } from '@/lib/charttypes/transforms';
 import { timeToIndex } from '@/lib/drawings/geometry';
 import type { CursorMode, Drawing } from '@/lib/drawings/model';
@@ -137,6 +138,7 @@ export class ChartController {
       chart: () => this.chart,
       series: () => this.main,
       candles: () => this.display,
+      visible: (drawing) => visibleOn(drawing.visibility, this.tf, this.config.chartType),
       step: () => timeframeSeconds(this.tf),
       colors: () => this.colors,
       precision: () => this.config.precision,
@@ -200,6 +202,7 @@ export class ChartController {
       this.rebuild(sameBars);
       // A different bar construction makes the old scroll position meaningless.
       if (!sameBars) this.showRecent();
+      this.drawings.relabel();
     } else {
       this.syncQuoteLines();
       this.updateCountdown();

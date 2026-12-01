@@ -14,6 +14,7 @@ import { useWorkspace } from '@/store/workspace';
 import { Dialog } from '@/components/ui/Dialog';
 import { ColorInput, Row, Select, Toggle } from '@/components/ui/Fields';
 import { IconButton } from '@/components/ui/IconButton';
+import { VisibilityTab } from './VisibilityTab';
 
 const DASHES: Array<{ value: Dash; label: string }> = [
   { value: 'solid', label: 'Solid' }, { value: 'dashed', label: 'Dashed' }, { value: 'dotted', label: 'Dotted' },
@@ -28,8 +29,8 @@ const V: Array<{ value: VAlign; label: string }> = [
 /** Tools whose text sits in a fixed place, so alignment has no effect. */
 const FIXED_TEXT: ReadonlySet<Drawing['type']> = new Set(['callout', 'pricelabel', 'arrowup', 'arrowdown', 'flag', 'triangle']);
 
-type Tab = 'style' | 'text' | 'coordinates';
-const TAB_LABELS: Record<Tab, string> = { style: 'Style', text: 'Text', coordinates: 'Coordinates' };
+type Tab = 'style' | 'text' | 'coordinates' | 'visibility';
+const TAB_LABELS: Record<Tab, string> = { style: 'Style', text: 'Text', coordinates: 'Coordinates', visibility: 'Visibility' };
 
 function Levels({ drawing, levels, onChange }: { drawing: Drawing; levels: Level[]; onChange: (levels: Level[]) => void }) {
   const set = (index: number, patch: Partial<Level>) => onChange(levels.map((l, i) => (i === index ? { ...l, ...patch } : l)));
@@ -150,6 +151,8 @@ export function DrawingSettings({ id }: { id: string }) {
   const initialTab = useRuntime((s) => s.drawingTab);
   const [tab, setTab] = useState<Tab>(initialTab);
   const close = () => useRuntime.setState({ editingDrawing: null });
+  // The drawing and its tool's look as they were, for Cancel.
+  const [before] = useState(() => ({ drawing, toolStyles: useWorkspace.getState().toolStyles }));
   if (!drawing) return null;
 
   const { updateDrawing } = useWorkspace.getState();
@@ -165,7 +168,17 @@ export function DrawingSettings({ id }: { id: string }) {
     'style',
     ...(supportsText(type) ? (['text'] as const) : []),
     ...(position || DRAWING_META[type].mode === 'free' || drawing.points.length > 12 ? [] : (['coordinates'] as const)),
+    'visibility',
   ];
+  const cancel = () => {
+    const was = before.drawing;
+    if (was && was !== drawing) {
+      const { points, style, textStyle, options, text, visibility } = was;
+      updateDrawing(id, { points, style, textStyle, options, text, visibility });
+      useWorkspace.setState({ toolStyles: before.toolStyles });
+    }
+    close();
+  };
   const shown = tabs.includes(tab) ? tab : 'style';
 
   const price = (index: number, label: string) => (
@@ -208,7 +221,9 @@ export function DrawingSettings({ id }: { id: string }) {
         </div>
       )}
       <div className="flex flex-col gap-1 p-4">
-        {shown === 'text' ? (
+        {shown === 'visibility' ? (
+          <VisibilityTab value={drawing.visibility} onChange={(visibility) => updateDrawing(id, { visibility })} />
+        ) : shown === 'text' ? (
           <>
             <textarea aria-label="Text" autoFocus data-autofocus rows={4} maxLength={MAX_TEXT} placeholder="Write on this drawing"
               className="field !h-auto resize-y py-1.5" value={drawing.text ?? ''}
@@ -324,12 +339,15 @@ export function DrawingSettings({ id }: { id: string }) {
       <footer className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-line bg-raised p-3">
         <button type="button" className="btn" onClick={() => {
           const base = factoryDefaults(type);
-          updateDrawing(id, { style: base.style, textStyle: base.textStyle, options: base.options });
+          updateDrawing(id, { style: base.style, textStyle: base.textStyle, options: base.options, visibility: undefined });
         }}>
           Reset to default
         </button>
         <Templates drawing={drawing} />
-        <button type="button" className="btn btn-primary ml-auto" onClick={close}>Done</button>
+        <span className="ml-auto flex gap-2">
+          <button type="button" className="btn" onClick={cancel}>Cancel</button>
+          <button type="button" className="btn btn-primary" onClick={close}>Ok</button>
+        </span>
       </footer>
     </Dialog>
   );

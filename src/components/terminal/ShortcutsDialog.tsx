@@ -11,6 +11,7 @@ const GENERAL: Array<[string, string]> = [
   ['Ctrl + Z', 'Undo'],
   ['Ctrl + Y', 'Redo'],
   ['Ctrl + C / Ctrl + V', 'Copy and paste a drawing'],
+  ['Arrow keys', 'Move the selected drawing (with Shift: ten steps)'],
   ['Delete', 'Remove the selected drawing'],
   ['Esc', 'Put the tool away'],
   ['Enter', 'Finish a path'],

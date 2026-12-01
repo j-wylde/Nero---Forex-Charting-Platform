@@ -1,6 +1,6 @@
 # Handoff
 
-Updated 1 December 2026, about 03:20 Africa/Lagos. **Check the code before trusting this file.**
+Updated 1 December 2026, about 09:20 Africa/Lagos. **Check the code before trusting this file.**
 
 ## Repository state
 
@@ -24,14 +24,28 @@ Screenshots were of TradingView; match the behaviour, keep our own look and icon
 
 | # | Request | State |
 |---|---|---|
-| 1 | Arrow keys (up, down, left, right) move a drawn tool | Not started |
-| 2 | "Visibility" tab in drawing settings: per interval group (seconds, minutes, hours, days, weeks, months, ranges) with checkbox, min/max and slider; Cancel and Ok buttons | Not started |
+| 1 | Arrow keys (up, down, left, right) move a drawn tool | **Done**, browser tested. One bar or one pixel; Shift moves ten |
+| 2 | "Visibility" tab in drawing settings: per interval group (seconds, minutes, hours, days, weeks, months, ranges) with checkbox, min/max and slider; Cancel and Ok buttons | **Done**, unit and browser tested. No "Ticks" row (the app has no tick charts); "Range charts" switch instead of a range slider |
 | 3 | The symbol data panel under the watchlist can be dragged taller to show more (price, status, news card, seasonals chart) | Not started |
 | 4 | Pair news: from that panel open a list of related news (time, symbols, headline, source), click to read an article view. Use a real feed (Finnhub, Marketaux, Benzinga, Quartr, Polygon were suggested). TradingView's paywall box is not wanted | Not started |
 | 5 | Object tree panel (with Data window tab) in the right sidebar: rows for indicators, main series and drawings with hide, lock, delete | Not started |
 | 6 | Answer: where to deploy, Vercel or Netlify? | Not answered |
 
+Added by the owner at 09:14 the same day:
+
+| # | Request | State |
+|---|---|---|
+| 7 | Every draggable object, setting or bar shows the "hand" cursor | Not started |
+| 8 | A working delete icon for every saved drawing template ("Save as template") | Not started |
+| 9 | Settings dialogs and overlay bars can be dragged | Not started |
+
 Also asked: keep these handoff files current in case a usage limit is hit.
+
+Order of work: 5 (object tree), 7, 8, 9, 3, 4, 6. Push to `main` after each finished, tested piece.
+
+Test state with requests 1 and 2: typecheck passed, 414 unit tests passed, build passed, 70 browser steps passed (Chromium, local stand-ins).
+
+Also fixed with them: drawing something while "Hide all drawings" was on replaced every saved drawing on that market with the new one.
 
 ## Fixed on 1 December (found by the new browser tests)
 

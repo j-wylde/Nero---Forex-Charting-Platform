@@ -143,12 +143,13 @@ export function ChartPane({ index }: { index: number }) {
   }, [alerts, symbol, replaying]);
   useEffect(() => {
     controller.current?.setDrawingState({
-      drawings: hidden ? NO_DRAWINGS : drawings, selected, tool, magnet, styles: toolStyles, stay, locked, zooming,
+      drawings, selected, tool, magnet, styles: toolStyles, stay, locked, zooming, hideAll: hidden,
     });
   }, [drawings, selected, tool, magnet, toolStyles, hidden, stay, locked, zooming]);
-  // Picking a drawing tool puts the zoom tool away.
+  // Picking a drawing tool puts the zoom tool away, and shows hidden drawings
+  // so the new one can be seen.
   useEffect(() => {
-    if (tool) useRuntime.setState({ zooming: false });
+    if (tool) useRuntime.setState({ zooming: false, hideDrawings: false });
   }, [tool]);
 
   useEffect(() => {

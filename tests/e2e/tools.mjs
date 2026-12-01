@@ -49,6 +49,18 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await page.getByRole('button', { name: /^Remove \d+ drawings?$/ }).click();
   };
 
+  /** Pixels of the default drawing blue anywhere on the price pane. */
+  const blue = () => page.evaluate(() => {
+    let hits = 0;
+    for (const canvas of document.querySelectorAll('[data-testid=chart] canvas')) {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width < 400 || rect.height < 100) continue;
+      const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - 76) < 8 && Math.abs(data[i + 1] - 141) < 8 && data[i + 2] > 245) hits += 1;
+    }
+    return hits;
+  });
+
   await page.goto('http://127.0.0.1:3100');
   await expectStatus(page, /Live · Binance BTCUSDT/);
   await page.waitForTimeout(500);
@@ -177,6 +189,78 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await page.getByRole('dialog').getByText('Keyboard shortcuts').waitFor();
     await shot(page, '45-shortcuts');
     await page.keyboard.press('Escape');
+  });
+
+  await step('arrow keys move the selected drawing, as one undo step', async () => {
+    await clear();
+    await chooseTool(page, 'Lines', 'Trend line');
+    await clickChart(page, 0.3, 0.6);
+    await clickChart(page, 0.5, 0.4);
+    const start = (await last()).points;
+    const step = 900;
+    // Focus is still wherever the tool was picked; the keys must work from there.
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowUp');
+    let now = (await last()).points;
+    assert.deepEqual(now.map((p, i) => p.time - start[i].time), [step * 2, step * 2]);
+    assert.ok(now.every((p, i) => p.price > start[i].price), JSON.stringify([start, now]));
+    await page.keyboard.press('Shift+ArrowLeft');
+    await page.keyboard.press('Shift+ArrowDown');
+    now = (await last()).points;
+    assert.deepEqual(now.map((p, i) => p.time - start[i].time), [-8 * step, -8 * step]);
+    assert.ok(now.every((p, i) => p.price < start[i].price));
+    await page.keyboard.press('Control+z');
+    assert.deepEqual((await last()).points, start);
+    await page.getByRole('button', { name: 'Lock all drawings' }).click();
+    await page.keyboard.press('ArrowRight');
+    assert.deepEqual((await last()).points, start);
+    await page.getByRole('button', { name: 'Unlock all drawings' }).click();
+    await clear();
+  });
+
+  await step('the Visibility tab hides a drawing on chosen intervals; Cancel undoes', async () => {
+    await chooseTool(page, 'Lines', 'Horizontal line');
+    await clickChart(page, 0.4, 0.4);
+    const settings = () => page.getByRole('toolbar', { name: 'Selected drawing' }).getByRole('button', { name: 'Drawing settings' }).click();
+    const minutes = page.getByRole('group', { name: 'Minutes' });
+    await settings();
+    await page.getByRole('tab', { name: 'Visibility' }).click();
+    await minutes.getByRole('checkbox').uncheck();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    assert.equal((await last()).visibility, undefined);
+    await settings();
+    await page.getByRole('tab', { name: 'Visibility' }).click();
+    await page.getByRole('spinbutton', { name: 'Minutes maximum' }).fill('5');
+    await page.getByRole('spinbutton', { name: 'Minutes maximum' }).press('Enter');
+    await page.getByRole('slider', { name: 'Hours from' }).press('ArrowRight');
+    await shot(page, '48-visibility');
+    await page.getByRole('button', { name: 'Ok', exact: true }).click();
+    const saved = (await last()).visibility;
+    assert.deepEqual([saved.minutes, saved.hours.min], [{ on: true, min: 1, max: 5 }, 2]);
+    await page.keyboard.press('Escape');
+    // This chart is on 15 minutes, outside 1 to 5; its price label goes with it.
+    await page.waitForTimeout(400);
+    assert.ok((await blue()) < 50, 'still drawn on 15m');
+    await page.getByRole('button', { name: 'Timeframe 5m', exact: true }).click();
+    await expectStatus(page, /Live/);
+    await page.waitForTimeout(700);
+    assert.ok((await blue()) > 300, 'missing on 5m');
+    await page.getByRole('button', { name: 'Timeframe 15m', exact: true }).click();
+    await expectStatus(page, /Live/);
+    await page.getByRole('button', { name: 'Remove objects' }).click();
+    await page.getByRole('button', { name: /^Remove \d+ drawings?$/ }).click();
+  });
+
+  await step('drawing while all drawings are hidden keeps the earlier ones', async () => {
+    await chooseTool(page, 'Lines', 'Horizontal line');
+    await clickChart(page, 0.4, 0.3);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Hide all drawings' }).click();
+    await chooseTool(page, 'Lines', 'Horizontal line');
+    await clickChart(page, 0.4, 0.6);
+    assert.equal((await drawings()).length, 2);
+    await clear();
   });
 
   await step('stay in drawing mode, lock all, eraser and animations off', async () => {
