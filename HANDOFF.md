@@ -1,13 +1,13 @@
 # Handoff
 
-Updated 1 December 2026, about 09:20 Africa/Lagos. **Check the code before trusting this file.**
+Updated 1 December 2026, about 09:55 Africa/Lagos. **Check the code before trusting this file.**
 
 ## Repository state
 
-- GitHub `main`: commit `06d02be` was pushed on 1 December with the owner's approval (drawing tools, alerts, watchlist, UI polish, these documents). Push access works since the owner installed the Claude GitHub App.
-- The follow-up `d1555fe` (browser-test updates and the three bug fixes below) was pushed the same day, after this session's automatic end-of-turn check asked for unpushed commits to be pushed. Nothing is waiting to be committed or pushed.
+- GitHub `main` holds all finished work; push access works (Claude GitHub App). Run `git log` for the list. Nothing is waiting to be committed or pushed.
+- Newest feature commits on 1 December: arrow keys and Visibility tab, object tree, hand cursor and draggable dialogs, template delete, market panel.
 
-## Test state of `d1555fe`
+## Older test state (`d1555fe`; the latest is under the request tables)
 
 | Check | Result |
 |---|---|
@@ -26,8 +26,8 @@ Screenshots were of TradingView; match the behaviour, keep our own look and icon
 |---|---|---|
 | 1 | Arrow keys (up, down, left, right) move a drawn tool | **Done**, browser tested. One bar or one pixel; Shift moves ten |
 | 2 | "Visibility" tab in drawing settings: per interval group (seconds, minutes, hours, days, weeks, months, ranges) with checkbox, min/max and slider; Cancel and Ok buttons | **Done**, unit and browser tested. No "Ticks" row (the app has no tick charts); "Range charts" switch instead of a range slider |
-| 3 | The symbol data panel under the watchlist can be dragged taller to show more (price, status, news card, seasonals chart) | **Done**, unit and browser tested. Drag the grip to resize; ranges, performance, seasonals and a "More seasonals" dialog, all from the broker\'s daily bars; hidden during replay. The news card comes with request 4. **Not checked with live brokers** |
-| 4 | Pair news: from that panel open a list of related news (time, symbols, headline, source), click to read an article view. Use a real feed (Finnhub, Marketaux, Benzinga, Quartr, Polygon were suggested). TradingView's paywall box is not wanted | Not started |
+| 3 | The symbol data panel under the watchlist can be dragged taller to show more (price, status, news card, seasonals chart) | **Done**, unit and browser tested. Drag the grip to resize; ranges, performance, seasonals and a "More seasonals" dialog, all from the broker's daily bars; hidden during replay. The news card comes with request 4. **Not checked with live brokers** |
+| 4 | Pair news: from that panel open a list of related news (time, symbols, headline, source), click to read an article view. Use a real feed (Finnhub, Marketaux, Benzinga, Quartr, Polygon were suggested). TradingView's paywall box is not wanted | **Researched, not built** |
 | 5 | Object tree panel (with Data window tab) in the right sidebar: rows for indicators, main series and drawings with hide, lock, delete | **Done**, unit and browser tested. New side-panel tab; the bottom panel uses the same two components |
 | 6 | Answer: where to deploy, Vercel or Netlify? | Not answered |
 
@@ -43,7 +43,9 @@ Also asked: keep these handoff files current in case a usage limit is hit.
 
 Order of work: 5 (object tree), 7, 8, 9, 3, 4, 6. Push to `main` after each finished, tested piece.
 
-**Next action:** request 4 (news: research provider terms, server-side provider layer, list and article views, news card in `SymbolSummary`), then request 6 (deployment advice).
+**Next action:** request 4 (news). Research and the agreed design are in [docs/news-research.md](docs/news-research.md); no news code exists yet. Then request 6 (deployment advice, not yet researched).
+
+At about 09:55 a tool reported the account's 5-hour usage limit as reached (resets 14:10 Africa/Lagos). Everything finished up to then is committed and pushed.
 
 Latest test state (requests 1, 2, 3, 5, 7, 8, 9): typecheck passed, 426 unit tests passed, build passed, 74 browser steps passed (Chromium, local stand-ins).
 
@@ -75,7 +77,7 @@ Also fixed with them: drawing something while "Hide all drawings" was on replace
 
 ## Next actions, in order
 
-1. Run `git pull` and check `git log` includes `d1555fe`.
+1. Run `git pull`, then verify with `npm run typecheck`, `npm test`, `npm run build`.
 2. Ask the owner to check both reported bugs, run `npm run check:providers` on a weekday, and report anything that differs with live data.
 3. Continue with `TODO.md`.
 
