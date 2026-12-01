@@ -23,6 +23,38 @@ export function extend(a: Point, b: Point, width: number, height: number, both: 
 }
 
 /**
+ * Extends a segment past its left and/or right end to the pane edge. The result
+ * keeps the order of the two points.
+ */
+export function extendSides(a: Point, b: Point, width: number, height: number, left: boolean, right: boolean): [Point, Point] {
+  if (!left && !right) return [a, b];
+  const flip = b.x < a.x;
+  const [start, end] = flip ? [b, a] : [a, b];
+  const to = right ? extend(start, end, width, height, false)[1] : end;
+  const from = left ? extend(end, start, width, height, false)[1] : start;
+  return flip ? [to, from] : [from, to];
+}
+
+/** The part of a segment inside the pane, or null when none of it is. */
+export function clipSegment(a: Point, b: Point, width: number, height: number): [Point, Point] | null {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  let enter = 0;
+  let leave = 1;
+  for (const [p, q] of [[-dx, a.x], [dx, width - a.x], [-dy, a.y], [dy, height - a.y]]) {
+    if (p === 0) {
+      if (q < 0) return null;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) enter = Math.max(enter, t);
+    else leave = Math.min(leave, t);
+    if (enter > leave) return null;
+  }
+  return [{ x: a.x + dx * enter, y: a.y + dy * enter }, { x: a.x + dx * leave, y: a.y + dy * leave }];
+}
+
+/**
  * Fractional bar index for a time. Outside the data it extrapolates using the
  * bar interval, so drawings can sit in the future.
  */

@@ -69,7 +69,7 @@ export function SymbolSearch() {
     const w = useWorkspace.getState();
     if (adding) {
       if (watchlist.includes(symbol.id)) w.removeFromWatchlist(symbol.id);
-      else w.addToWatchlist(symbol.id);
+      else w.addToWatchlist(symbol.id, undefined, useRuntime.getState().watchSection);
     } else {
       w.setSymbol(symbol.id);
       close();

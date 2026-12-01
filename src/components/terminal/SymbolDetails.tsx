@@ -14,8 +14,8 @@ export function SymbolDetails() {
   const symbol = useWorkspace((s) => s.chart.symbol);
   const market = useMarket(symbol);
   const replaying = useReplay((s) => s.status !== 'off');
-  const quotes = useQuery({ queryKey: ['quotes', [symbol]], queryFn: () => fetchQuotes([symbol]), refetchInterval: 5000, enabled: !replaying });
-  const quote = replaying ? undefined : quotes.data?.[0];
+  const quotes = useQuery({ queryKey: ['quotes', [symbol]], queryFn: () => fetchQuotes([symbol]), refetchInterval: 5000 });
+  const quote = quotes.data?.[0];
   const state = marketState(market.category, quotes.dataUpdatedAt / 1000 || 0);
   const fmt = (v: number | null | undefined) => (v == null ? '—' : formatPrice(v, market.precision));
   const pct = quote?.changePercent;
@@ -34,7 +34,7 @@ export function SymbolDetails() {
     <div className="min-h-0 flex-1 overflow-y-auto p-3">
       <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">{market.ticker}<BrokerBadge source={market.source} /></h2>
       <p className="text-mute">{market.name}</p>
-      {replaying && <p role="status" className="mt-2 text-accent">Live prices are hidden during bar replay.</p>}
+      {replaying && <p role="status" className="mt-2 text-accent">These are live prices, not replay prices.</p>}
       <p className="mt-3 text-2xl font-semibold">{fmt(quote?.price)}</p>
       {pct != null && (
         <p className={pct >= 0 ? 'text-up' : 'text-down'}>

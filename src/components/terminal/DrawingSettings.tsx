@@ -1,15 +1,19 @@
 'use client';
 
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import {
-  appearance, DRAWING_META, factoryDefaults, isPosition, MAX_TEXT, supportsText, TEXT_SIZES,
-  type Dash, type DrawingOptions, type DrawingStyle, type HAlign, type TextStyle, type VAlign,
+  appearance, DRAWING_META, factoryDefaults, factoryLevels, isPosition, MAX_TEXT, PATTERN_LABELS, STICKERS,
+  supportsExtend, supportsFill, supportsLevels, supportsLineStyle, supportsMiddleLine, supportsText, TEXT_SIZES,
+  type Anchor, type Dash, type Drawing, type DrawingOptions, type DrawingStyle, type HAlign, type Level,
+  type TextStyle, type VAlign,
 } from '@/lib/drawings/model';
 import { findSymbol } from '@/lib/market/symbols';
 import { useRuntime } from '@/store/runtime';
 import { useWorkspace } from '@/store/workspace';
 import { Dialog } from '@/components/ui/Dialog';
 import { ColorInput, Row, Select, Toggle } from '@/components/ui/Fields';
+import { IconButton } from '@/components/ui/IconButton';
 
 const DASHES: Array<{ value: Dash; label: string }> = [
   { value: 'solid', label: 'Solid' }, { value: 'dashed', label: 'Dashed' }, { value: 'dotted', label: 'Dotted' },
@@ -21,26 +25,148 @@ const V: Array<{ value: VAlign; label: string }> = [
   { value: 'top', label: 'Top' }, { value: 'middle', label: 'Middle' }, { value: 'bottom', label: 'Bottom' },
 ];
 
+/** Tools whose text sits in a fixed place, so alignment has no effect. */
+const FIXED_TEXT: ReadonlySet<Drawing['type']> = new Set(['callout', 'pricelabel', 'arrowup', 'arrowdown', 'flag', 'triangle']);
+
+type Tab = 'style' | 'text' | 'coordinates';
+const TAB_LABELS: Record<Tab, string> = { style: 'Style', text: 'Text', coordinates: 'Coordinates' };
+
+function Levels({ drawing, levels, onChange }: { drawing: Drawing; levels: Level[]; onChange: (levels: Level[]) => void }) {
+  const set = (index: number, patch: Partial<Level>) => onChange(levels.map((l, i) => (i === index ? { ...l, ...patch } : l)));
+  return (
+    <fieldset className="mt-2 border-t border-line pt-2">
+      <legend className="sr-only">Levels</legend>
+      <div className="mb-1 flex items-center justify-between">
+        <span className="text-[11px] font-medium text-mute uppercase">{drawing.type === 'gannfan' ? 'Angles (price ÷ time)' : 'Levels'}</span>
+        <span className="flex gap-1">
+          <button type="button" className="btn !h-7 text-xs" disabled={levels.length >= 24}
+            onClick={() => onChange([...levels, { value: Math.round(((levels.at(-1)?.value ?? 0) + 1) * 1000) / 1000, color: '#4c8dff', on: true }])}>
+            Add level
+          </button>
+          <button type="button" className="btn !h-7 text-xs" onClick={() => onChange(factoryLevels(drawing.type))}>Reset levels</button>
+        </span>
+      </div>
+      <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+        {levels.map((level, i) => (
+          <div key={i} className="flex items-center gap-1.5">
+            <Toggle label={`Show level ${level.value}`} checked={level.on} onChange={(on) => set(i, { on })} />
+            <input type="number" step="any" aria-label={`Level ${i + 1} value`} className="field !h-8 min-w-0" value={level.value}
+              onChange={(e) => e.target.value !== '' && Number.isFinite(Number(e.target.value)) && set(i, { value: Number(e.target.value) })} />
+            <ColorInput label={`Level ${level.value} colour`} value={level.color} onChange={(color) => set(i, { color })} />
+            <IconButton label={`Delete level ${level.value}`} onClick={() => onChange(levels.filter((_, j) => j !== i))}>
+              <Trash2 size={14} />
+            </IconButton>
+          </div>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+const toInput = (time: number) => new Date(time * 1000).toISOString().slice(0, 16);
+
+/** Exact prices and times of each point, for lining drawings up precisely. */
+function Coordinates({ drawing, precision, onChange }: { drawing: Drawing; precision: number; onChange: (points: Anchor[]) => void }) {
+  const priced = drawing.type !== 'vline';
+  const timed = drawing.type !== 'hline';
+  const names = PATTERN_LABELS[drawing.type];
+  const set = (index: number, patch: Partial<Anchor>) => onChange(drawing.points.map((p, i) => (i === index ? { ...p, ...patch } : p)));
+  return (
+    <>
+      {drawing.points.map((point, i) => (
+        <fieldset key={i} className="flex flex-col gap-1 border-b border-line pb-2 last:border-0">
+          <legend className="pt-1 text-[11px] font-medium text-mute uppercase">
+            {names?.[i] ? `Point ${names[i]}` : `Point ${i + 1}`}
+          </legend>
+          {priced && (
+            <Row label="Price">
+              <input type="number" aria-label={`Point ${i + 1} price`} className="field !h-8 !w-52" step={10 ** -precision}
+                key={point.price} defaultValue={point.price.toFixed(precision)}
+                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                onBlur={(e) => {
+                  const price = Number(e.target.value);
+                  if (e.target.value !== '' && Number.isFinite(price) && price.toFixed(precision) !== point.price.toFixed(precision)) set(i, { price });
+                }} />
+            </Row>
+          )}
+          {timed && (
+            <Row label="Time (UTC)">
+              <input type="datetime-local" aria-label={`Point ${i + 1} time`} className="field !h-8 !w-52"
+                key={point.time} defaultValue={toInput(point.time)}
+                onBlur={(e) => {
+                  const time = Date.parse(`${e.target.value}Z`) / 1000;
+                  if (Number.isFinite(time) && e.target.value !== toInput(point.time)) set(i, { time });
+                }} />
+            </Row>
+          )}
+        </fieldset>
+      ))}
+    </>
+  );
+}
+
+/** Saves this drawing's look under a name, and applies a saved one. */
+function Templates({ drawing }: { drawing: Drawing }) {
+  const all = useWorkspace((s) => s.drawingTemplates);
+  const templates = all.filter((t) => t.type === drawing.type);
+  const [chosen, setChosen] = useState('');
+  const [name, setName] = useState<string | null>(null);
+  const { applyTemplate, deleteTemplate, saveTemplate } = useWorkspace.getState();
+
+  if (name !== null) {
+    return (
+      <form className="flex min-w-0 flex-1 gap-1" onSubmit={(e) => {
+        e.preventDefault();
+        if (saveTemplate(drawing.id, name)) setName(null);
+      }}>
+        <input autoFocus aria-label="Template name" placeholder="Template name" maxLength={40} required className="field min-w-0"
+          value={name} onChange={(e) => setName(e.target.value)} />
+        <button type="submit" className="btn btn-primary">Save</button>
+        <button type="button" className="btn" onClick={() => setName(null)}>Cancel</button>
+      </form>
+    );
+  }
+  const current = templates.find((t) => t.id === chosen);
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      {templates.length > 0 && (
+        <select aria-label="Apply template" className="field !h-8 !w-32" value={current ? chosen : ''}
+          onChange={(e) => { setChosen(e.target.value); applyTemplate(drawing.id, e.target.value); }}>
+          <option value="" disabled>Templates</option>
+          {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+      )}
+      {current && (
+        <IconButton label={`Delete template ${current.name}`} onClick={() => deleteTemplate(current.id)}><Trash2 size={15} /></IconButton>
+      )}
+      <button type="button" className="btn" onClick={() => setName('')}>Save as template</button>
+    </div>
+  );
+}
+
 export function DrawingSettings({ id }: { id: string }) {
   const drawing = useWorkspace((s) => s.drawings[s.chart.symbol]?.find((d) => d.id === id));
   const symbol = useWorkspace((s) => s.chart.symbol);
   const initialTab = useRuntime((s) => s.drawingTab);
-  const [tab, setTab] = useState(initialTab);
+  const [tab, setTab] = useState<Tab>(initialTab);
   const close = () => useRuntime.setState({ editingDrawing: null });
   if (!drawing) return null;
 
   const { updateDrawing } = useWorkspace.getState();
+  const type = drawing.type;
   const look = appearance(drawing);
   const style = (patch: Partial<DrawingStyle>) => updateDrawing(id, { style: { ...drawing.style, ...patch } });
   const options = (patch: Partial<DrawingOptions>) => updateDrawing(id, { options: { ...look.options, ...patch } });
   const text = (patch: Partial<TextStyle>) => updateDrawing(id, { textStyle: { ...look.textStyle, ...patch } });
   const o = look.options;
-  const position = isPosition(drawing.type);
-  const textual = supportsText(drawing.type);
-  const filled = drawing.type === 'rect' || drawing.type === 'channel';
+  const position = isPosition(type);
   const precision = findSymbol(symbol)!.precision;
-  const tabs = textual ? (['style', 'text'] as const) : (['style'] as const);
-  const shown = textual ? tab : 'style';
+  const tabs: Tab[] = [
+    'style',
+    ...(supportsText(type) ? (['text'] as const) : []),
+    ...(position || DRAWING_META[type].mode === 'free' || drawing.points.length > 12 ? [] : (['coordinates'] as const)),
+  ];
+  const shown = tabs.includes(tab) ? tab : 'style';
 
   const price = (index: number, label: string) => (
     <Row label={label}>
@@ -50,7 +176,7 @@ export function DrawingSettings({ id }: { id: string }) {
         onBlur={(e) => {
           const next = Number(e.target.value);
           const [entry, stop, target] = drawing.points;
-          const side = drawing.type === 'long' ? 1 : -1;
+          const side = type === 'long' ? 1 : -1;
           const prices = [entry.price, stop.price, target.price];
           prices[index] = next;
           // Stop and target must stay on their own side of the entry.
@@ -63,14 +189,20 @@ export function DrawingSettings({ id }: { id: string }) {
     </Row>
   );
 
+  const textSize = (
+    <Row label="Size">
+      <Select label="Text size" value={look.textStyle.size} options={TEXT_SIZES.map((s) => ({ value: s, label: `${s}px` }))} onChange={(size) => text({ size })} />
+    </Row>
+  );
+
   return (
-    <Dialog title={`${DRAWING_META[drawing.type].label} settings`} onClose={close} width="max-w-md">
+    <Dialog title={`${DRAWING_META[type].label} settings`} onClose={close} width="max-w-md">
       {tabs.length > 1 && (
-        <div role="tablist" className="flex gap-1 border-b border-line px-3">
+        <div role="tablist" className="sticky top-0 z-10 flex gap-1 border-b border-line bg-raised px-3">
           {tabs.map((t) => (
             <button key={t} type="button" role="tab" aria-selected={shown === t} onClick={() => setTab(t)}
-              className={`border-b-2 px-3 py-2 capitalize ${shown === t ? 'border-accent text-accent' : 'border-transparent text-mute'}`}>
-              {t}
+              className={`border-b-2 px-3 py-2 transition-colors ${shown === t ? 'border-accent text-accent' : 'border-transparent text-mute hover:text-ink'}`}>
+              {TAB_LABELS[t]}
             </button>
           ))}
         </div>
@@ -87,14 +219,18 @@ export function DrawingSettings({ id }: { id: string }) {
               <span className="text-mute">same as line</span>
               <ColorInput label="Text colour" value={look.textStyle.color || drawing.style.color} onChange={(color) => text({ color })} />
             </Row>
-            <Row label="Size">
-              <Select label="Text size" value={look.textStyle.size} options={TEXT_SIZES.map((s) => ({ value: s, label: `${s}px` }))} onChange={(size) => text({ size })} />
-            </Row>
+            {textSize}
             <Row label="Bold"><Toggle checked={look.textStyle.bold} onChange={(bold) => text({ bold })} /></Row>
             <Row label="Italic"><Toggle checked={look.textStyle.italic} onChange={(italic) => text({ italic })} /></Row>
-            <Row label="Horizontal alignment"><Select label="Horizontal alignment" value={look.textStyle.h} options={H} onChange={(h) => text({ h })} /></Row>
-            <Row label="Vertical alignment"><Select label="Vertical alignment" value={look.textStyle.v} options={V} onChange={(v) => text({ v })} /></Row>
+            {!FIXED_TEXT.has(type) && (
+              <>
+                <Row label="Horizontal alignment"><Select label="Horizontal alignment" value={look.textStyle.h} options={H} onChange={(h) => text({ h })} /></Row>
+                <Row label="Vertical alignment"><Select label="Vertical alignment" value={look.textStyle.v} options={V} onChange={(v) => text({ v })} /></Row>
+              </>
+            )}
           </>
+        ) : shown === 'coordinates' ? (
+          <Coordinates drawing={drawing} precision={precision} onChange={(points) => updateDrawing(id, { points })} />
         ) : position ? (
           <>
             {price(0, 'Entry price')}
@@ -113,29 +249,58 @@ export function DrawingSettings({ id }: { id: string }) {
             <Row label="Stop colour"><ColorInput label="Stop colour" value={o.stopColor ?? '#f05261'} onChange={(stopColor) => options({ stopColor })} /></Row>
             <Row label="Always show labels"><Toggle checked={Boolean(o.alwaysShowStats)} onChange={(alwaysShowStats) => options({ alwaysShowStats })} /></Row>
           </>
+        ) : type === 'sticker' ? (
+          <>
+            <div role="group" aria-label="Icon" className="grid grid-cols-8 gap-1">
+              {STICKERS.map((sticker) => (
+                <button key={sticker} type="button" aria-label={`Sticker ${sticker}`} aria-pressed={o.sticker === sticker}
+                  onClick={() => options({ sticker })}
+                  className={`grid size-10 place-items-center rounded text-xl hover:bg-hover ${o.sticker === sticker ? 'bg-accent-soft' : ''}`}>
+                  {sticker}
+                </button>
+              ))}
+            </div>
+            {textSize}
+          </>
         ) : (
           <>
-            <Row label={drawing.type === 'text' ? 'Colour' : 'Line colour'}>
-              <ColorInput label="Line colour" value={drawing.style.color} onChange={(color) => style({ color })} />
-            </Row>
-            {drawing.type !== 'text' && drawing.type !== 'measure' && (
+            {type !== 'gannfan' && type !== 'fibtime' && (
+              <Row label={supportsLineStyle(type) ? 'Line colour' : 'Colour'}>
+                <ColorInput label="Line colour" value={drawing.style.color} onChange={(color) => style({ color })} />
+              </Row>
+            )}
+            {supportsLineStyle(type) && (
               <>
-                <Row label="Line width">
+                <Row label={type === 'highlighter' ? 'Thickness' : 'Line width'}>
                   <Select label="Width" value={drawing.style.width} options={([1, 2, 3, 4] as const).map((w) => ({ value: w, label: `${w}px` }))} onChange={(width) => style({ width })} />
                 </Row>
-                <Row label="Line style"><Select label="Style" value={drawing.style.dash} options={DASHES} onChange={(dash) => style({ dash })} /></Row>
+                {type !== 'highlighter' && (
+                  <Row label="Line style"><Select label="Style" value={drawing.style.dash} options={DASHES} onChange={(dash) => style({ dash })} /></Row>
+                )}
               </>
             )}
-            {filled && (
+            {supportsExtend(type) && (
+              <>
+                <Row label="Extend left"><Toggle checked={Boolean(o.extendLeft)} onChange={(extendLeft) => options({ extendLeft })} /></Row>
+                <Row label="Extend right"><Toggle checked={Boolean(o.extendRight)} onChange={(extendRight) => options({ extendRight })} /></Row>
+              </>
+            )}
+            {supportsFill(type) && (
               <>
                 <Row label="Background"><Toggle checked={Boolean(o.fill)} onChange={(fill) => options({ fill })} /></Row>
-                <Row label="Background colour">
-                  <ColorInput label="Background colour" value={o.fillColor || drawing.style.color} onChange={(fillColor) => options({ fillColor })} />
-                </Row>
+                {!supportsLevels(type) && (
+                  <Row label="Background colour">
+                    <ColorInput label="Background colour" value={o.fillColor || drawing.style.color} onChange={(fillColor) => options({ fillColor })} />
+                  </Row>
+                )}
                 <Row label="Background opacity">
-                  <input type="range" aria-label="Background opacity" min={0.02} max={0.6} step={0.02} value={o.fillOpacity ?? 0.12}
+                  <input type="range" aria-label="Background opacity" min={0.02} max={0.6} step={0.01} value={o.fillOpacity ?? 0.12}
                     onChange={(e) => options({ fillOpacity: Number(e.target.value) })} className="w-40 accent-[var(--accent)]" />
                 </Row>
+              </>
+            )}
+            {supportsMiddleLine(type) && (
+              <>
                 <Row label="Middle line"><Toggle checked={Boolean(o.middleLine)} onChange={(middleLine) => options({ middleLine })} /></Row>
                 <Row label="Middle line colour">
                   <ColorInput label="Middle line colour" value={o.middleLineColor || drawing.style.color} onChange={(middleLineColor) => options({ middleLineColor })} />
@@ -145,17 +310,26 @@ export function DrawingSettings({ id }: { id: string }) {
                 </Row>
               </>
             )}
+            {supportsLevels(type) && (
+              <>
+                {(type === 'fib' || type === 'fibext') && (
+                  <Row label="Show prices"><Toggle checked={o.levelPrices !== false} onChange={(levelPrices) => options({ levelPrices })} /></Row>
+                )}
+                <Levels drawing={drawing} levels={o.levels ?? []} onChange={(levels) => options({ levels })} />
+              </>
+            )}
           </>
         )}
       </div>
-      <footer className="flex justify-between gap-2 border-t border-line p-3">
+      <footer className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-line bg-raised p-3">
         <button type="button" className="btn" onClick={() => {
-          const base = factoryDefaults(drawing.type);
+          const base = factoryDefaults(type);
           updateDrawing(id, { style: base.style, textStyle: base.textStyle, options: base.options });
         }}>
           Reset to default
         </button>
-        <button type="button" className="btn btn-primary" onClick={close}>Done</button>
+        <Templates drawing={drawing} />
+        <button type="button" className="btn btn-primary ml-auto" onClick={close}>Done</button>
       </footer>
     </Dialog>
   );

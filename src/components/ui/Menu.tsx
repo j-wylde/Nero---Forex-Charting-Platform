@@ -58,13 +58,13 @@ export function Menu({ trigger, children, placement = 'below', width = 220 }: Pr
         createPortal(
           <div
             ref={panel}
-            className="fixed z-50 overflow-y-auto rounded-md border border-line bg-raised py-1 shadow-xl shadow-black/30"
+            className="anim-pop fixed z-50 overflow-y-auto rounded-lg border border-line bg-raised py-1.5 text-sm shadow-xl shadow-black/30"
             style={{ ...position, width }}
           >
             {children(close)}
           </div>,
-          // A modal dialog sits in the top layer, so stay inside the fullscreen root.
-          document.fullscreenElement ?? document.body,
+          // A modal dialog sits in the top layer, as does the fullscreen root, so stay inside either.
+          anchor.current?.closest('dialog') ?? document.fullscreenElement ?? document.body,
         )}
     </>
   );
@@ -75,10 +75,10 @@ export function MenuItem({ onClick, active, children, hint }: { onClick: () => v
     <button
       type="button"
       onClick={onClick}
-      className={`touch-target flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left hover:bg-hover ${active ? 'text-accent' : ''}`}
+      className={`touch-target flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-hover ${active ? 'text-accent' : ''}`}
     >
       <span className="flex items-center gap-2">{children}</span>
-      {hint && <span className="text-[11px] text-mute">{hint}</span>}
+      {hint && <span className="text-xs text-mute">{hint}</span>}
     </button>
   );
 }

@@ -11,7 +11,7 @@ export function Toasts() {
   return (
     <div aria-live="assertive" className="pointer-events-none fixed right-3 bottom-14 z-50 flex w-[min(22rem,calc(100%-1.5rem))] flex-col gap-2">
       {toasts.map((t) => (
-        <div key={t.id} role="alert" className="pointer-events-auto flex items-start gap-2 rounded-md border border-accent bg-raised p-2.5 shadow-xl shadow-black/30">
+        <div key={t.id} role="alert" className="anim-slide pointer-events-auto flex items-start gap-2 rounded-md border border-accent bg-raised p-2.5 shadow-xl shadow-black/30">
           <Bell size={16} className="mt-0.5 shrink-0 text-accent" />
           <div className="min-w-0 flex-1">
             <p className="font-semibold">{tickerOf(t.symbol)} alert</p>

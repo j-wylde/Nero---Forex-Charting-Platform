@@ -39,6 +39,32 @@ export function alignOnSegment(
   };
 }
 
+/**
+ * Slides a text box back along its line when it would hang over a side of the
+ * pane, as it can at the far end of a ray.
+ */
+export function keepInside(box: TextBox, width: number, height: number): TextBox {
+  const cos = Math.cos(box.angle);
+  const sin = Math.sin(box.angle);
+  const halfX = Math.abs((box.width / 2) * cos) + Math.abs((box.height / 2) * sin);
+  const halfY = Math.abs((box.width / 2) * sin) + Math.abs((box.height / 2) * cos);
+  /** How far the box must move to fit between 2 and `size - 2`; 0 when it cannot fit. */
+  const shift = (centre: number, half: number, size: number) =>
+    half * 2 > size - 4 ? 0 : Math.max(0, 2 - (centre - half)) - Math.max(0, centre + half - (size - 2));
+  let { cx, cy } = box;
+  const dx = shift(cx, halfX, width);
+  if (dx && Math.abs(cos) > 0.2) {
+    cx += dx;
+    cy += (dx * sin) / cos;
+  } else cx += dx;
+  const dy = shift(cy, halfY, height);
+  if (dy && Math.abs(sin) > 0.2) {
+    cx += (dy * cos) / sin;
+    cy += dy;
+  } else cy += dy;
+  return { ...box, cx, cy };
+}
+
 /** Places a text box inside the rectangle spanned by two corners. */
 export function alignInRect(a: Point, b: Point, width: number, height: number, h: HAlign, v: VAlign): TextBox {
   const left = Math.min(a.x, b.x);

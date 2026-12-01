@@ -1,6 +1,6 @@
 'use client';
 
-import { Download } from 'lucide-react';
+import { Camera } from 'lucide-react';
 import { CATEGORY_LABELS, findSymbol, SOURCE_NAMES } from '@/lib/market/symbols';
 import { timeframeLabel } from '@/lib/market/timeframes';
 import { download, toCsv } from '@/lib/export';
@@ -19,7 +19,7 @@ function snapshot() {
   return { controller, title, name: `${market.ticker}_${market.source}_${timeframe}_${stamp}` };
 }
 
-async function exportImage(kind: 'png' | 'jpeg' | 'clipboard') {
+export async function exportImage(kind: 'png' | 'jpeg' | 'clipboard') {
   const { notify } = useWorkspace.getState();
   const shot = snapshot();
   if (!shot) return notify('Wait for chart data before exporting.');
@@ -47,7 +47,7 @@ function exportCsv() {
 
 export function ExportMenu() {
   return (
-    <Menu trigger={(open, toggle) => <IconButton label="Export" active={open} onClick={toggle}><Download size={17} /></IconButton>}>
+    <Menu trigger={(open, toggle) => <IconButton label="Export" active={open} onClick={toggle}><Camera size={22} strokeWidth={1.5} /></IconButton>}>
       {(close) => (
         <>
           <MenuItem onClick={() => { void exportImage('png'); close(); }}>Download PNG</MenuItem>

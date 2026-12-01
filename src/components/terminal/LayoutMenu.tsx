@@ -58,9 +58,9 @@ export function LayoutMenu() {
     <Menu width={300}
       trigger={(open, toggle) => (
         <IconButton label="Saved layouts" active={open} onClick={toggle}>
-          <LayoutTemplate size={17} />
+          <LayoutTemplate size={22} strokeWidth={1.5} />
           <span className="hidden max-w-32 truncate lg:inline">{active?.name ?? 'Layouts'}{dirty ? ' •' : ''}</span>
-          <ChevronDown size={13} />
+          <ChevronDown size={17} strokeWidth={1.5} />
         </IconButton>
       )}>
       {(close) => (
@@ -68,7 +68,7 @@ export function LayoutMenu() {
           <MenuLabel>Charts on screen</MenuLabel>
           <div className="grid grid-cols-4 gap-1 px-3 pb-1">
             {GRIDS.map((g) => (
-              <button key={g.id} type="button" aria-label={g.label} title={g.label} aria-pressed={multi.grid === g.id}
+              <button key={g.id} type="button" aria-label={g.label} data-tip={g.label} aria-pressed={multi.grid === g.id}
                 onClick={() => actions.setGrid(g.id)}
                 className={`flex h-9 items-center justify-center rounded border ${multi.grid === g.id ? 'border-accent text-accent' : 'border-line text-mute hover:bg-hover'}`}>
                 <GridIcon grid={g} />
@@ -106,9 +106,9 @@ export function LayoutMenu() {
                     {tickerOf(l.document.symbol)} · {l.document.timeframe}{l.document.multi ? ` · ${getGrid(l.document.multi.grid).count} charts` : ''}
                   </span>
                 </button>
-                <IconButton label={`Rename ${l.name}`} onClick={() => setRenaming(l.id)}><Pencil size={13} /></IconButton>
-                <IconButton label={`Duplicate ${l.name}`} onClick={() => actions.duplicateLayout(l.id)}><Copy size={13} /></IconButton>
-                <IconButton label={`Delete ${l.name}`} onClick={() => window.confirm(`Delete layout “${l.name}”?`) && actions.deleteLayout(l.id)}><Trash2 size={13} /></IconButton>
+                <IconButton label={`Rename ${l.name}`} onClick={() => setRenaming(l.id)}><Pencil size={16} /></IconButton>
+                <IconButton label={`Duplicate ${l.name}`} onClick={() => actions.duplicateLayout(l.id)}><Copy size={16} /></IconButton>
+                <IconButton label={`Delete ${l.name}`} onClick={() => window.confirm(`Delete layout “${l.name}”?`) && actions.deleteLayout(l.id)}><Trash2 size={16} /></IconButton>
               </div>
             ),
           )}

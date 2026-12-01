@@ -1,8 +1,8 @@
 'use client';
 
 import {
-  BellPlus, CandlestickChart, ChevronDown, FunctionSquare, Maximize2, Moon, PanelBottom, PanelRight,
-  Radar, Redo2, Rewind, Search, SquareCode, Settings, Star, Sun, Undo2,
+  AlarmClockPlus, CandlestickChart, ChevronDown, Maximize, Moon, PanelBottom, PanelRight,
+  Radar, Redo2, Rewind, Search, SquareCode, SquareFunction, Settings, Star, Sun, Undo2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { draftAlert } from '@/lib/alerts/draft';
@@ -18,8 +18,12 @@ import { AccountMenu } from './AccountMenu';
 import { openBottomTab } from './BottomPanel';
 import { ExportMenu } from './ExportMenu';
 import { LayoutMenu } from './LayoutMenu';
+import { useRightPanel } from './useRightPanel';
 
-const Divider = () => <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-line" />;
+const Divider = () => <span aria-hidden className="mx-1.5 h-6 w-px shrink-0 bg-line" />;
+
+/** Top bar icons: large, with a light stroke. */
+const ICON = { size: 22, strokeWidth: 1.5 } as const;
 
 function Timeframes() {
   const current = useWorkspace((s) => s.chart.timeframe);
@@ -43,7 +47,7 @@ function Timeframes() {
       <Menu width={250}
         trigger={(open, toggle) => (
           <IconButton label="All timeframes" active={open} onClick={toggle}>
-            <span className="md:hidden">{timeframeLabel(current)}</span><ChevronDown size={14} />
+            <span className="md:hidden">{timeframeLabel(current)}</span><ChevronDown size={17} strokeWidth={1.5} />
           </IconButton>
         )}>
         {(close) => (
@@ -69,7 +73,7 @@ function Timeframes() {
                   <div key={tf} className="flex items-center">
                     <MenuItem active={tf === current} onClick={() => { setTimeframe(tf); close(); }}>{timeframeLabel(tf)}</MenuItem>
                     <IconButton label={`${favorites.includes(tf) ? 'Unpin' : 'Pin'} ${timeframeLabel(tf)} in toolbar`} onClick={() => toggleFavorite(tf)}>
-                      <Star size={13} className={favorites.includes(tf) ? 'fill-accent text-accent' : 'text-mute'} />
+                      <Star size={16} className={favorites.includes(tf) ? 'fill-accent text-accent' : 'text-mute'} />
                     </IconButton>
                   </div>
                 ))}
@@ -88,6 +92,7 @@ export function TopBar() {
   const chartType = useWorkspace((s) => s.chart.chartType);
   const theme = useWorkspace((s) => s.theme);
   const panels = useWorkspace((s) => s.panels);
+  const side = useRightPanel();
   const canUndo = useWorkspace((s) => s.past.length > 0);
   const canRedo = useWorkspace((s) => s.future.length > 0);
   const { setChartType, undo, redo, setTheme, setPanels } = useWorkspace.getState();
@@ -95,65 +100,66 @@ export function TopBar() {
   const replaying = useReplay((s) => s.status !== 'off');
 
   return (
-    <header className="flex h-11 shrink-0 items-center gap-0.5 overflow-x-auto bg-panel px-1.5">
-      <span className="mr-1 flex shrink-0 items-center gap-1.5 pl-0.5 font-semibold">
+    // The descendant rules give every button here the same, roomier size; menus open outside it.
+    <header className="flex h-[52px] shrink-0 items-center gap-0.5 overflow-x-auto bg-panel px-2 text-sm [&_button]:!h-9 [&_button]:!min-w-9 [&_button]:!rounded-md">
+      <span className="mr-1.5 flex shrink-0 items-center gap-2 text-[15px] font-semibold">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/icon.svg" alt="" width={22} height={22} />
-        <span className="hidden xl:inline">ForexCharts</span>
+        <img src="/icon.svg" alt="" width={28} height={28} />
+        <span className="hidden 2xl:inline">ForexCharts</span>
       </span>
       <button type="button" onClick={() => open('search')} aria-label="Search symbols" title="Search symbols (Ctrl+K)"
-        className="touch-target flex h-8 shrink-0 items-center gap-2 rounded px-2 font-semibold hover:bg-hover">
-        <Search size={15} className="text-mute" /> {tickerOf(symbol)}
+        className="touch-target flex shrink-0 items-center gap-2 !rounded-full bg-hover pr-4 pl-3 font-bold hover:brightness-110">
+        <Search size={18} strokeWidth={1.75} className="text-mute" /> {tickerOf(symbol)}
       </button>
       <Divider />
       <Timeframes />
       <Divider />
       <Menu
         trigger={(isOpen, toggle) => (
-          <IconButton label="Chart type" active={isOpen} onClick={toggle}><CandlestickChart size={18} /></IconButton>
+          <IconButton label="Chart type" active={isOpen} onClick={toggle}><CandlestickChart {...ICON} /></IconButton>
         )}>
         {(close) => CHART_TYPES.map((t) => (
           <MenuItem key={t.id} active={t.id === chartType} onClick={() => { setChartType(t.id); close(); }}>{t.label}</MenuItem>
         ))}
       </Menu>
       <IconButton label="Indicators" onClick={() => open('indicators')}>
-        <FunctionSquare size={17} /><span className="hidden lg:inline">Indicators</span>
+        <SquareFunction {...ICON} /><span className="hidden lg:inline">Indicators</span>
       </IconButton>
       <IconButton label="Create alert" onClick={() => useRuntime.setState({ alertDraft: draftAlert() })}>
-        <BellPlus size={17} /><span className="hidden lg:inline">Alert</span>
+        <AlarmClockPlus {...ICON} /><span className="hidden lg:inline">Alert</span>
       </IconButton>
       <IconButton label="Bar replay" active={replaying}
         onClick={() => (replaying ? useReplay.getState().exit() : useReplay.getState().pick())}>
-        <Rewind size={17} /><span className="hidden lg:inline">Replay</span>
+        <Rewind {...ICON} /><span className="hidden lg:inline">Replay</span>
       </IconButton>
       <IconButton label="Market screener" onClick={() => open('screener')}>
-        <Radar size={17} /><span className="hidden 2xl:inline">Screener</span>
+        <Radar {...ICON} /><span className="hidden 2xl:inline">Screener</span>
       </IconButton>
       <IconButton label="Script editor" onClick={() => openBottomTab('editor')}>
-        <SquareCode size={17} /><span className="hidden 2xl:inline">Scripts</span>
+        <SquareCode {...ICON} /><span className="hidden 2xl:inline">Scripts</span>
       </IconButton>
       <Divider />
-      <IconButton label="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo}><Undo2 size={17} /></IconButton>
-      <IconButton label="Redo (Ctrl+Y)" disabled={!canRedo} onClick={redo}><Redo2 size={17} /></IconButton>
+      <IconButton label="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo}><Undo2 {...ICON} /></IconButton>
+      <IconButton label="Redo (Ctrl+Y)" disabled={!canRedo} onClick={redo}><Redo2 {...ICON} /></IconButton>
       <span className="min-w-2 flex-1" />
       <LayoutMenu />
       <ExportMenu />
-      <IconButton label="Chart settings" onClick={() => open('settings')}><Settings size={17} /></IconButton>
+      <IconButton label="Chart settings" onClick={() => open('settings')}><Settings {...ICON} /></IconButton>
       <IconButton label={theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={() => {
         const next = theme === 'dark' ? 'light' : 'dark';
         setTheme(next);
         if (useWorkspace.getState().chartTheme !== next) useRuntime.setState({ themePrompt: true });
       }}>
-        {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+        {theme === 'dark' ? <Sun {...ICON} /> : <Moon {...ICON} />}
       </IconButton>
-      <IconButton label="Bottom panel" active={panels.bottomOpen} onClick={() => setPanels({ bottomOpen: !panels.bottomOpen })}><PanelBottom size={17} /></IconButton>
+      <IconButton label="Bottom panel" active={panels.bottomOpen} onClick={() => setPanels({ bottomOpen: !panels.bottomOpen })}><PanelBottom {...ICON} /></IconButton>
       <span className="sticky right-0 z-10 flex shrink-0 rounded bg-panel md:static">
-        <IconButton label="Side panel" active={panels.rightOpen} onClick={() => setPanels({ rightOpen: !panels.rightOpen })}><PanelRight size={17} /></IconButton>
+        <IconButton label="Side panel" active={side.open} onClick={() => (side.open ? side.close() : side.show())}><PanelRight {...ICON} /></IconButton>
       </span>
       <IconButton label="Fullscreen" onClick={() => {
         if (document.fullscreenElement) void document.exitFullscreen();
         else void document.getElementById('terminal')?.requestFullscreen?.().catch(() => useWorkspace.getState().notify('Fullscreen is not available here.'));
-      }}><Maximize2 size={16} /></IconButton>
+      }}><Maximize {...ICON} /></IconButton>
       <AccountMenu />
     </header>
   );

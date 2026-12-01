@@ -105,6 +105,11 @@ export class ChartFeed {
       });
       this.attempts = 0;
       this.startLive();
+      // A short first page of daily bars usually means the broker's history ends
+      // here: ask once, so the chart can say so without waiting for a scroll.
+      if (response.source === 'deriv' && this.tf.unit === 'D' && response.hasMore && this.candles.length < PAGE_SIZE / 2 + 20) {
+        void this.loadOlder();
+      }
     } catch (error) {
       if (this.disposed) return;
       const failure = error instanceof MarketError ? error : new MarketError('upstream', 'Could not load market data');

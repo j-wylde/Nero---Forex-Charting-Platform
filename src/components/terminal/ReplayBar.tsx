@@ -120,16 +120,16 @@ export function ReplayBar() {
       ) : (
         <>
           <IconButton label="Choose another start" onClick={() => useReplay.getState().pick()}><span className="px-1 text-xs">Start…</span></IconButton>
-          <IconButton label={positionOpen ? 'Close the trade to step back' : 'Step back'} disabled={positionOpen} onClick={() => void stepReplay(-1)}><SkipBack size={15} /></IconButton>
-          <IconButton label={playing ? 'Pause (Shift+↓)' : 'Play (Shift+↓)'} onClick={togglePlay}>{playing ? <Pause size={15} /> : <Play size={15} />}</IconButton>
-          <IconButton label="Step forward (Shift+→)" onClick={() => void stepReplay(1)}><SkipForward size={15} /></IconButton>
+          <IconButton label={positionOpen ? 'Close the trade to step back' : 'Step back'} disabled={positionOpen} onClick={() => void stepReplay(-1)}><SkipBack size={20} strokeWidth={1.6} /></IconButton>
+          <IconButton label={playing ? 'Pause (Shift+↓)' : 'Play (Shift+↓)'} onClick={togglePlay}>{playing ? <Pause size={20} strokeWidth={1.6} /> : <Play size={20} strokeWidth={1.6} />}</IconButton>
+          <IconButton label="Step forward (Shift+→)" onClick={() => void stepReplay(1)}><SkipForward size={20} strokeWidth={1.6} /></IconButton>
           <Select label="Replay speed" className="!w-28" value={speed} options={REPLAY_SPEEDS.map((s) => ({ value: s.ms, label: s.label }))}
             onChange={(ms) => useReplay.setState({ speed: ms })} />
           <Practice />
         </>
       )}
       <span className="flex-1" />
-      <IconButton label="Exit replay" onClick={() => useReplay.getState().exit()}><X size={16} /></IconButton>
+      <IconButton label="Exit replay" onClick={() => useReplay.getState().exit()}><X size={20} /></IconButton>
     </div>
   );
 }

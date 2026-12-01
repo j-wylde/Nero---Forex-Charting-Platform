@@ -48,13 +48,53 @@ export async function chartExtras({ open, step: run, shot, stored, expectStatus,
     await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.22);
     const plus = page.getByRole('button', { name: /^Add at / });
     await plus.waitFor();
-    const price = Number((await plus.getAttribute('aria-label')).replace('Add at ', ''));
     const at = await plus.boundingBox();
     assert.ok(at.x > box.x + box.width * 0.85 && Math.abs(at.y + at.height / 2 - (box.y + box.height * 0.22)) < 4, JSON.stringify(at));
     await plus.hover();
+    await page.waitForTimeout(300);
+    // The price stays marked while the pointer rests on the button.
+    const lined = () => page.evaluate((top) => {
+      for (const canvas of document.querySelectorAll('[data-testid=chart] canvas')) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width < 400 || top < rect.top || top > rect.bottom) continue;
+        const ratio = canvas.width / rect.width;
+        for (let dy = -2; dy <= 2; dy += 1) {
+          const y = Math.round((top - rect.top + dy) * ratio);
+          const data = canvas.getContext('2d').getImageData(0, y, canvas.width, 1).data;
+          let hits = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] > 150 && Math.abs(data[i] - 0x75) < 14 && Math.abs(data[i + 1] - 0x86) < 14 && Math.abs(data[i + 2] - 0x96) < 14) hits += 1;
+          }
+          if (hits > canvas.width * 0.2) return true;
+        }
+      }
+      return false;
+    }, box.y + box.height * 0.22);
+    assert.ok(await lined(), 'no crosshair line under the + button');
+    await shot(page, '31a-plus-hover');
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.8);
+    await page.getByRole('button', { name: 'Cursor', exact: true }).click();
+    await page.getByRole('button', { name: 'Arrow pointer', exact: true }).click();
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.22);
+    await page.waitForTimeout(300);
+    assert.ok(!(await lined()), 'the arrow pointer shows no crosshair over the chart');
+    await plus.hover();
+    await page.waitForTimeout(300);
+    assert.ok(await lined(), 'no guide line under the + button with the arrow pointer');
+    await shot(page, '31b-plus-hover-arrow');
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.22);
+    await page.waitForTimeout(300);
+    assert.ok(!(await lined()), 'the guide line stayed after leaving the button');
+    await page.getByRole('button', { name: 'Cursor', exact: true }).click();
+    await page.getByRole('button', { name: 'Crosshair', exact: true }).click();
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.22);
+    await plus.hover();
     await plus.click();
     await shot(page, '32-plus-menu');
-    await page.getByRole('menuitem', { name: /^Add alert on BTCUSD at / }).click();
+    // Live prices rescale the chart, so the price is the one the open menu names.
+    const item = page.getByRole('menuitem', { name: /^Add alert on BTCUSD at / });
+    const price = Number((await item.innerText()).split(' at ')[1]);
+    await item.click();
     const { alerts } = await stored(page);
     assert.equal(alerts.length, 1);
     assert.deepEqual([alerts[0].symbol, alerts[0].condition.kind, alerts[0].condition.op, alerts[0].status], [BTC, 'price', 'cross', 'active']);
@@ -66,6 +106,61 @@ export async function chartExtras({ open, step: run, shot, stored, expectStatus,
     await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.4);
     await page.waitForTimeout(300);
     await shot(page, '33-alert-line');
+  });
+
+  await step('an alert line drags by its line, label and handle, and deletes from the chart', async () => {
+    const box = await chartBox();
+    const level = async () => (await stored(page)).alerts[0].condition.value;
+    const mark = page.locator('[data-alert]');
+    const label = mark.getByRole('button', { name: /^Move or edit alert: BTCUSD Crossing / });
+    await label.waitFor();
+    /** The screen height of the line, which the label is centred on. */
+    const rowOf = async () => {
+      const at = await label.boundingBox();
+      return at.y + at.height / 2;
+    };
+    await shot(page, '33a-alert-label');
+
+    let before = await level();
+    let y = await rowOf();
+    await page.mouse.move(box.x + box.width * 0.3, y + 1);
+    assert.equal(await page.getByTestId('chart').evaluate((e) => e.style.cursor), 'ns-resize');
+    await drag({ x: box.x + box.width * 0.3, y: y + 1 }, 0, 70);
+    const lower = await level();
+    assert.ok(lower < before, `dragging down lowers the level: ${before} -> ${lower}`);
+    assert.ok(Math.abs((await rowOf()) - (y + 70)) < 3, 'the line stays where it was dropped');
+
+    before = lower;
+    const at = await label.boundingBox();
+    await drag({ x: at.x + 20, y: at.y + at.height / 2 }, 5, -50);
+    const higher = await level();
+    assert.ok(higher > before, `dragging the label up raises the level: ${before} -> ${higher}`);
+    assert.match(await label.innerText(), new RegExp(String(Math.floor(higher))));
+
+    const handle = await mark.locator('[data-alert-handle]').boundingBox();
+    y = await rowOf();
+    await drag({ x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 }, 0, 30);
+    assert.ok((await level()) < higher);
+
+    // Escape abandons a drag.
+    before = await level();
+    y = await rowOf();
+    await page.mouse.move(box.x + box.width * 0.3, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.3, y + 60, { steps: 5 });
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    assert.equal(await level(), before);
+    assert.ok(Math.abs((await rowOf()) - y) < 2);
+
+    await label.dblclick();
+    await page.getByRole('dialog').getByRole('heading', { name: /Edit alert on BTCUSD/ }).waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await level(), before);
+
+    await mark.getByRole('button', { name: /^Delete alert: / }).click();
+    assert.equal((await stored(page)).alerts.length, 0);
+    assert.equal(await mark.count(), 0);
   });
 
   await step('a rectangle resizes from all four sides and all four corners', async () => {
@@ -137,6 +232,96 @@ export async function chartExtras({ open, step: run, shot, stored, expectStatus,
     await page.getByRole('button', { name: 'Remove objects' }).click();
     await page.getByRole('button', { name: new RegExp(`^Remove ${d} drawings & ${i} indicators?$`) }).click();
     assert.deepEqual(await counts(), [0, 0]);
+  });
+
+  await step('starred tools go on a movable favourites toolbar, and the new line tools draw', async () => {
+    const bar = page.getByRole('toolbar', { name: 'Favourite drawing tools' });
+    assert.equal(await bar.count(), 0);
+    await page.getByRole('button', { name: 'Lines tools' }).click();
+    for (const tool of ['Trend line', 'Horizontal ray', 'Parallel channel']) {
+      await page.getByRole('button', { name: `Add ${tool} to favourites` }).click();
+    }
+    await shot(page, '34a-lines-menu');
+    await page.keyboard.press('Escape');
+    await bar.waitFor();
+    assert.deepEqual((await stored(page)).favoriteTools, ['trend', 'hray', 'channel']);
+    assert.equal(await bar.getByRole('button', { name: /^Favourite tool: / }).count(), 3);
+
+    const before = (await drawings()).length;
+    await bar.getByRole('button', { name: 'Favourite tool: Horizontal ray' }).click();
+    await clickChart(page, 0.45, 0.36);
+    await bar.getByRole('button', { name: 'Favourite tool: Parallel channel' }).click();
+    await clickChart(page, 0.15, 0.7);
+    await clickChart(page, 0.4, 0.55);
+    await clickChart(page, 0.3, 0.8);
+    await page.keyboard.press('Alt+c');
+    await clickChart(page, 0.7, 0.62);
+    const pick = async (tool, from, to) => {
+      await chooseTool(page, 'Lines', tool);
+      await clickChart(page, ...from);
+      await clickChart(page, ...to);
+    };
+    await pick('Info line', [0.5, 0.52], [0.62, 0.3]);
+    await pick('Trend angle', [0.18, 0.46], [0.32, 0.24]);
+    await page.keyboard.press('Alt+j');
+    await clickChart(page, 0.8, 0.82);
+    const added = (await drawings()).slice(before);
+    assert.deepEqual(added.map((d) => [d.type, d.points.length]),
+      [['hray', 1], ['channel', 3], ['cross', 1], ['info', 2], ['angle', 2], ['hray', 1]]);
+
+    // A horizontal ray starts at its point: only the right side picks it up.
+    await page.keyboard.press('Escape');
+    const box = await chartBox();
+    const toolbar = page.getByRole('toolbar', { name: 'Selected drawing' });
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.36);
+    assert.equal(await toolbar.count(), 0);
+    await page.mouse.click(box.x + box.width * 0.75, box.y + box.height * 0.36);
+    await toolbar.getByText('Horizontal ray').waitFor();
+    await shot(page, '34b-new-tools');
+    await page.keyboard.press('Escape');
+
+    const grip = bar.getByRole('button', { name: /^Move favourites toolbar/ });
+    const start = await bar.boundingBox();
+    const hold = await grip.boundingBox();
+    await drag({ x: hold.x + hold.width / 2, y: hold.y + hold.height / 2 }, -200, 120);
+    const moved = await bar.boundingBox();
+    assert.ok(Math.abs(moved.x - (start.x - 200)) < 3 && Math.abs(moved.y - (start.y + 120)) < 3, JSON.stringify([start, moved]));
+    await page.reload();
+    await expectStatus(page, /Live · Binance BTCUSDT/);
+    await bar.waitFor();
+    const kept = await bar.boundingBox();
+    assert.ok(Math.abs(kept.x - moved.x) < 3 && Math.abs(kept.y - moved.y) < 3, JSON.stringify([moved, kept]));
+
+    // Pointers can be starred too.
+    await page.getByRole('button', { name: 'Cursor', exact: true }).click();
+    for (const pointer of ['Crosshair', 'Arrow pointer']) {
+      await page.getByRole('button', { name: `Add ${pointer} to favourites` }).click();
+    }
+    await shot(page, '34c-cursor-menu');
+    await page.keyboard.press('Escape');
+    await bar.getByRole('button', { name: 'Favourite tool: Arrow pointer' }).click();
+    assert.equal((await stored(page)).cursor, 'arrow');
+    await bar.getByRole('button', { name: 'Favourite tool: Trend line' }).click();
+    await bar.getByRole('button', { name: 'Favourite tool: Crosshair' }).click();
+    assert.equal((await stored(page)).cursor, 'cross');
+    assert.equal(await bar.getByRole('button', { name: 'Favourite tool: Trend line' }).getAttribute('aria-pressed'), 'false');
+    await page.getByRole('button', { name: 'Cursor', exact: true }).click();
+    for (const pointer of ['Crosshair', 'Arrow pointer']) {
+      await page.getByRole('button', { name: `Remove ${pointer} from favourites` }).click();
+    }
+    await page.keyboard.press('Escape');
+
+    const switchBar = page.getByRole('button', { name: 'Favourite tools toolbar', exact: true });
+    await switchBar.click();
+    assert.equal(await bar.count(), 0);
+    await switchBar.click();
+    await bar.waitFor();
+    await page.getByRole('button', { name: 'Lines tools' }).click();
+    for (const tool of ['Trend line', 'Horizontal ray', 'Parallel channel']) {
+      await page.getByRole('button', { name: `Remove ${tool} from favourites` }).click();
+    }
+    await page.keyboard.press('Escape');
+    assert.equal(await bar.count(), 0);
   });
 
   await step('candle colours, borders and wicks can be changed', async () => {

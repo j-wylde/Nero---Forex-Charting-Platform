@@ -109,7 +109,7 @@ export async function newFeatures({ open, step: run, shot, stored, expectStatus,
   await step('arrow or crosshair cursor', async () => {
     const cursor = () => page.getByTestId('chart').evaluate((el) => el.style.cursor);
     await page.getByRole('button', { name: 'Cursor', exact: true }).click();
-    await page.getByRole('button', { name: 'Arrow', exact: true }).click();
+    await page.getByRole('button', { name: 'Arrow pointer', exact: true }).click();
     assert.equal((await stored(page)).cursor, 'arrow');
     await page.mouse.move(400, 150);
     assert.equal(await cursor(), 'default');
@@ -191,6 +191,40 @@ export async function newFeatures({ open, step: run, shot, stored, expectStatus,
     assert.deepEqual(state.watchlists.find((w) => w.name === 'Majors').symbols, ['DERIV:GBPJPY']);
     await panel.locator('li', { hasText: 'GBPJPY' }).getByText('%').waitFor();
     await shot(page, '15-watchlists');
+  });
+
+  await step('watchlist sections: add, fill, drag, fold, export and import', async () => {
+    const panel = page.getByRole('complementary', { name: 'Market panel' });
+    const majors = async () => (await stored(page)).watchlists.find((w) => w.name === 'Majors').symbols;
+    await panel.getByRole('button', { name: 'Watchlist options' }).click();
+    await page.getByRole('button', { name: 'Add section…' }).click();
+    await page.getByRole('textbox', { name: 'Section name' }).fill('Focus pairs');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await panel.getByRole('button', { name: 'Add to section Focus pairs' }).click();
+    await page.getByRole('textbox', { name: 'Search markets' }).fill('EURUSD');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await majors(), ['DERIV:GBPJPY', '###Focus pairs', 'DERIV:EURUSD']);
+    const row = panel.locator('li[data-symbol="DERIV:GBPJPY"]');
+    assert.ok((await row.boundingBox()).height <= 32, 'rows are not compact');
+    const toggle = panel.getByRole('button', { name: /^focus pairs/i });
+    await row.dragTo(toggle);
+    assert.deepEqual(await majors(), ['###Focus pairs', 'DERIV:GBPJPY', 'DERIV:EURUSD']);
+    await toggle.click();
+    assert.equal(await panel.locator('li[data-symbol]').count(), 0);
+    await toggle.click();
+    assert.equal(await panel.locator('li[data-symbol]').count(), 2);
+    const [file] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Export list' }).click()]);
+    const chunks = [];
+    for await (const chunk of await file.createReadStream()) chunks.push(chunk);
+    assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString()).symbols, await majors());
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), panel.getByRole('button', { name: /^Import list/ }).click()]);
+    await chooser.setFiles({ name: 'list.txt', mimeType: 'text/plain', buffer: Buffer.from('###Majors, EURUSD, GBPUSD\n###Metals and oil, XAUUSD\n###Crypto, BTCUSD, ETHUSD') });
+    await panel.locator('li[data-symbol="BINANCE:ETHUSD"]').waitFor();
+    assert.equal((await majors()).filter((e) => e.startsWith('###')).length, 3);
+    await panel.locator('li[data-symbol="BINANCE:ETHUSD"]').getByText('%').waitFor();
+    await panel.locator('li[data-symbol="BINANCE:ETHUSD"]').hover();
+    await shot(page, '15a-watchlist-sections');
     await panel.getByRole('button', { name: 'Watchlists' }).click();
     await page.getByRole('button', { name: /^Watchlist/ }).last().click();
   });
@@ -263,6 +297,15 @@ export async function newFeatures({ open, step: run, shot, stored, expectStatus,
     await page.getByRole('button', { name: 'Start here' }).click();
     await expectStatus(page, /Replay/);
     await page.waitForTimeout(800);
+    // The watchlist tucks away for the replay; reopened, it keeps showing live prices.
+    const panel = page.getByRole('complementary', { name: 'Market panel' });
+    assert.equal(await panel.count(), 0);
+    await page.getByRole('navigation', { name: 'Side panels' }).getByRole('button', { name: 'Watchlist' }).click();
+    await panel.getByText('These are live prices, not replay prices.').waitFor();
+    await page.waitForFunction(() => /\d[\d,]*\.\d+/.test(document.querySelector('li[data-symbol="BINANCE:BTCUSD"]')?.textContent ?? ''));
+    await shot(page, '20a-replay-watchlist');
+    await page.getByRole('navigation', { name: 'Side panels' }).getByRole('button', { name: 'Watchlist' }).click();
+    assert.equal(await panel.count(), 0);
     const cutoff = Date.parse(`${local}:00+01:00`) / 1000;
     const newest = () => page.evaluate(() => document.querySelector('[data-testid=replay-time]').textContent);
     const first = await newest();
@@ -279,6 +322,10 @@ export async function newFeatures({ open, step: run, shot, stored, expectStatus,
     await page.getByRole('button', { name: 'Close trade' }).click();
     await page.getByRole('button', { name: 'Exit replay' }).click();
     await expectStatus(page, /Live · Binance/);
+    // Leaving the replay leaves the panel as it was last chosen.
+    assert.equal(await panel.count(), 0);
+    await page.getByRole('navigation', { name: 'Side panels' }).getByRole('button', { name: 'Watchlist' }).click();
+    await panel.waitFor();
     assert.equal((await stored(page)).journal.length, 1);
   });
 

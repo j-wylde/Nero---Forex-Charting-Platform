@@ -10,11 +10,12 @@ import { nextBarTime, requireTimeframe, timeframeLabel } from '@/lib/market/time
 import type { Candle } from '@/lib/market/types';
 import { ReplaySession } from '@/lib/replay/session';
 import { ChartScripts } from '@/lib/script/chartRunner';
-import { priceAlertLevels } from '@/lib/alerts/model';
+import { priceAlertMarks } from '@/lib/alerts/model';
 import { EMPTY_LEGEND, useRuntime } from '@/store/runtime';
 import { useMarket } from '@/store/markets';
 import { useReplay } from '@/store/replay';
 import { paneDocument, useWorkspace } from '@/store/workspace';
+import { AlertOverlay } from './AlertOverlay';
 import { DrawingEditor } from './DrawingEditor';
 import { Legend } from './Legend';
 import { PriceAxisAdd } from './PriceAxisAdd';
@@ -42,6 +43,10 @@ export function ChartPane({ index }: { index: number }) {
   const toolStyles = useWorkspace((s) => s.toolStyles);
   const library = useWorkspace((s) => s.scripts);
   const hidden = useRuntime((s) => s.hideDrawings);
+  const stay = useWorkspace((s) => s.stayInDrawing);
+  const locked = useWorkspace((s) => s.lockDrawings);
+  const animations = useWorkspace((s) => s.animations);
+  const zooming = useRuntime((s) => s.zooming);
   const replaying = useReplay((s) => s.status === 'on');
   const picking = useReplay((s) => s.status === 'picking');
   const alerts = useWorkspace((s) => s.alerts);
@@ -60,12 +65,13 @@ export function ChartPane({ index }: { index: number }) {
       timeframe,
       theme,
       cursor,
+      animations,
       symbolLabel: `${market.ticker} · ${timeframeLabel(timeframe)}`,
       precision: market.precision,
       pip: pipSize(market),
       forexDay: market.category !== 'crypto' && market.category !== 'synthetics',
     }),
-    [settings, chartType, timeframe, theme, cursor, symbol, market],
+    [settings, chartType, timeframe, theme, cursor, animations, symbol, market],
   );
 
   // The controller lives for the whole component; later effects feed it.
@@ -77,6 +83,10 @@ export function ChartPane({ index }: { index: number }) {
       onDrawings: (list) => useWorkspace.getState().commitDrawings(list, current.current.symbol),
       onSelect: (id) => useWorkspace.getState().select(id),
       onToolDone: () => useWorkspace.setState({ tool: null }),
+      onContextMenu: (request) => useRuntime.setState({ chartMenu: { ...request, pane: index } }),
+      onZoomDone: () => useRuntime.setState({ zooming: false }),
+      onMoveAlert: (id, price) => useWorkspace.getState().moveAlert(id, price),
+      onEditAlert: (id) => useRuntime.setState({ alertDraft: useWorkspace.getState().alerts.find((a) => a.id === id) ?? null }),
       onEditDrawing: (id) => {
         const drawing = useWorkspace.getState().drawings[current.current.symbol]?.find((d) => d.id === id);
         useRuntime.setState({ editingDrawing: id, drawingTab: drawing?.type === 'text' ? 'text' : 'style' });
@@ -129,11 +139,17 @@ export function ChartPane({ index }: { index: number }) {
   useEffect(() => controller.current?.setConfig(config), [config]);
   useEffect(() => controller.current?.setIndicators(indicators), [indicators]);
   useEffect(() => {
-    controller.current?.setAlertLevels(replaying ? [] : priceAlertLevels(alerts, symbol, Date.now()));
+    controller.current?.alerts.set(replaying ? [] : priceAlertMarks(alerts, symbol, Date.now()));
   }, [alerts, symbol, replaying]);
   useEffect(() => {
-    controller.current?.setDrawingState(hidden ? NO_DRAWINGS : drawings, selected, tool, magnet, toolStyles);
-  }, [drawings, selected, tool, magnet, toolStyles, hidden]);
+    controller.current?.setDrawingState({
+      drawings: hidden ? NO_DRAWINGS : drawings, selected, tool, magnet, styles: toolStyles, stay, locked, zooming,
+    });
+  }, [drawings, selected, tool, magnet, toolStyles, hidden, stay, locked, zooming]);
+  // Picking a drawing tool puts the zoom tool away.
+  useEffect(() => {
+    if (tool) useRuntime.setState({ zooming: false });
+  }, [tool]);
 
   useEffect(() => {
     const items = chart.scripts.flatMap((instance) => {
@@ -230,10 +246,11 @@ export function ChartPane({ index }: { index: number }) {
       className={`relative min-h-0 min-w-0 overflow-hidden bg-panel text-ink ${multiple ? `border ${active ? 'border-accent' : 'border-transparent'}` : ''}`}
     >
       <div ref={host} data-testid="chart" data-price-surface className={`absolute inset-0 touch-none ${picking ? '!cursor-crosshair [&_*]:!cursor-crosshair' : ''}`} />
-      {!picking && !tool && (
+      {!picking && !tool && !zooming && (
         <PriceAxisAdd area={area} view={controller} symbol={symbol} replaying={replaying} />
       )}
       <Legend pane={index} />
+      <AlertOverlay view={controller} symbol={symbol} />
       <StatusOverlay pane={index} />
       {active && <DrawingEditor />}
     </section>

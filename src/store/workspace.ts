@@ -5,8 +5,8 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { isAlert, MAX_ALERT_LOG, type Alert, type AlertEvent } from '@/lib/alerts/model';
 import type { ChartType } from '@/lib/charttypes/transforms';
 import {
-  appearance, DRAWING_TYPES, isDrawing, toolDefaults,
-  type Drawing, type DrawingType, type ToolStyles,
+  appearance, CURSOR_MODES, DRAWING_TYPES, isDrawing, isTemplate, MAX_TEMPLATES, toolDefaults,
+  type CursorMode, type Drawing, type DrawingTemplate, type DrawingType, type ToolStyles, isFavoriteTool, type FavoriteTool,
 } from '@/lib/drawings/model';
 import { allows, DEFAULT_LIMITS, type LimitKey, type Limits } from '@/lib/entitlements';
 import { createInstance, getIndicator } from '@/lib/indicators/registry';
@@ -16,6 +16,10 @@ import { DEFAULT_SYNC, getGrid, type GridId, type SyncOptions } from '@/lib/layo
 import { findSymbol } from '@/lib/market/symbols';
 import { parseTimeframe } from '@/lib/market/timeframes';
 import { safeStorage } from './storage';
+import {
+  collapseKey, countSections, insertIntoSection, isSection, MAX_SECTIONS, moveEntry, moveSection,
+  onlySymbols, sectionEntry, sectionName,
+} from '@/lib/watchlist';
 import {
   isScript, isScriptInstance, MAX_SOURCE, MAX_VERSIONS,
   type Script, type ScriptInstance,
@@ -86,12 +90,13 @@ export interface PanelState {
 export interface Watchlist {
   /** Unique, and the identity used in cloud storage. */
   name: string;
+  /** Market ids and "###Name" section headings, in order. */
   symbols: string[];
 }
 
 export type WatchColumn = 'price' | 'change' | 'changePercent' | 'bid' | 'ask';
 export const WATCH_COLUMNS: Record<WatchColumn, string> = {
-  price: 'Last', change: 'Change', changePercent: 'Chg %', bid: 'Bid', ask: 'Ask',
+  price: 'Last', change: 'Chg', changePercent: 'Chg%', bid: 'Bid', ask: 'Ask',
 };
 
 export interface Preferences {
@@ -105,13 +110,27 @@ export interface Preferences {
   removeLocked: boolean;
   favorites: string[];
   magnet: boolean;
-  /** Pointer shown over the chart: crosshair lines, or a plain arrow. */
-  cursor: 'cross' | 'arrow';
+  /** Starred drawing tools and pointers, in the order they were starred. */
+  favoriteTools: FavoriteTool[];
+  /** Whether the floating toolbar of starred tools is shown. */
+  favoriteBar: boolean;
+  /** Pointer shown over the chart: crosshair lines, a plain arrow, or the eraser. */
+  cursor: CursorMode;
+  /** Keeps a tool selected after it places a drawing. */
+  stayInDrawing: boolean;
+  /** Stops every drawing from being dragged or erased. */
+  lockDrawings: boolean;
+  /** Interface transitions and smooth chart movement. */
+  animations: boolean;
+  /** Saved looks that can be applied to a drawing of the same tool. */
+  drawingTemplates: DrawingTemplate[];
   /** Remembered look of each drawing tool. */
   toolStyles: ToolStyles;
   activeLayoutId: string | null;
   activeWatchlist: string;
   watchColumns: WatchColumn[];
+  /** Folded watchlist sections, as `list\nheading` keys. */
+  collapsedSections: string[];
   panels: PanelState;
 }
 
@@ -167,7 +186,17 @@ export interface WorkspaceState extends PersistedState {
   setTool(tool: DrawingType | null): void;
   select(id: string | null): void;
   toggleMagnet(): void;
-  setCursor(cursor: 'cross' | 'arrow'): void;
+  toggleFavoriteTool(tool: FavoriteTool): void;
+  setFavoriteBar(shown: boolean): void;
+  setCursor(cursor: CursorMode): void;
+  /** Saves a drawing's look under a name, replacing one of the same name. */
+  saveTemplate(drawingId: string, name: string): boolean;
+  applyTemplate(drawingId: string, templateId: string): void;
+  deleteTemplate(templateId: string): void;
+  /** Adds a copy of a drawing beside the original and selects it. */
+  cloneDrawing(id: string): void;
+  /** Draws it above or below the other drawings. */
+  reorderDrawing(id: string, to: 'front' | 'back'): void;
   commitDrawings(list: Drawing[], symbol?: string): void;
   updateDrawing(id: string, patch: Partial<Drawing>): void;
   removeDrawing(id: string): void;
@@ -180,10 +209,21 @@ export interface WorkspaceState extends PersistedState {
   renameWatchlist(name: string, next: string): boolean;
   deleteWatchlist(name: string): void;
   setActiveWatchlist(name: string): void;
-  addToWatchlist(symbol: string, list?: string): void;
+  /** `section` places the market in that section (null: above the first). */
+  addToWatchlist(symbol: string, list?: string, section?: string | null): void;
   removeFromWatchlist(symbol: string): void;
-  moveInWatchlist(symbol: string, toIndex: number): void;
-  replaceWatchlist(symbols: string[]): void;
+  /** Moves a market to a position among the active list's entries. */
+  moveInWatchlist(entry: string, toIndex: number): void;
+  replaceWatchlist(entries: string[]): void;
+  /** Adds a section heading to the active list, above `before` or at the end. */
+  addSection(name: string, before?: string): boolean;
+  renameSection(section: string, name: string): boolean;
+  /** Removes a heading; its markets stay in the list. */
+  removeSection(section: string): void;
+  /** Moves a heading and its markets above another heading, or to the end. */
+  moveWatchSection(section: string, before: string | null): void;
+  moveToSection(symbol: string, section: string | null): void;
+  toggleSection(section: string): void;
   setWatchColumns(columns: WatchColumn[]): void;
 
   saveLayout(name: string): void;
@@ -195,6 +235,8 @@ export interface WorkspaceState extends PersistedState {
 
   saveAlert(alert: Alert): boolean;
   patchAlert(id: string, patch: Partial<Alert>): void;
+  /** Moves a price alert to another level, from which it starts watching afresh. */
+  moveAlert(id: string, price: number): void;
   removeAlert(id: string): void;
   logAlert(event: AlertEvent): void;
   clearAlertLog(): void;
@@ -233,15 +275,24 @@ export function defaultPersisted(): PersistedState {
     removeLocked: false,
     favorites: ['1m', '5m', '15m', '1h', '4h', '1D'],
     magnet: false,
+    favoriteTools: [],
+    favoriteBar: true,
     cursor: 'cross',
+    stayInDrawing: false,
+    lockDrawings: false,
+    animations: true,
+    drawingTemplates: [],
     toolStyles: {},
     activeLayoutId: null,
     activeWatchlist: MAIN_LIST,
-    watchColumns: ['price', 'changePercent'],
-    panels: { rightOpen: true, rightTab: 'watchlist', rightWidth: 300, bottomOpen: false, bottomTab: 'data', bottomHeight: 200 },
+    watchColumns: ['price', 'change', 'changePercent'],
+    collapsedSections: [],
+    panels: { rightOpen: true, rightTab: 'watchlist', rightWidth: 320, bottomOpen: false, bottomTab: 'data', bottomHeight: 200 },
     drawings: {},
     watchlists: [{ name: MAIN_LIST, symbols: [
-      'DERIV:EURUSD', 'DERIV:GBPUSD', 'DERIV:USDJPY', 'DERIV:XAUUSD', 'DERIV:NAS100', 'BINANCE:BTCUSD', 'BINANCE:ETHUSD',
+      '###Forex', 'DERIV:EURUSD', 'DERIV:GBPUSD', 'DERIV:USDJPY',
+      '###Metals and indices', 'DERIV:XAUUSD', 'DERIV:NAS100',
+      '###Crypto', 'BINANCE:BTCUSD', 'BINANCE:ETHUSD',
     ] }],
     layouts: [],
     alerts: [],
@@ -260,8 +311,14 @@ export const paneDocument = (s: Pick<Preferences, 'chart' | 'multi'>, index: num
 export const allDocuments = (s: Pick<Preferences, 'chart' | 'multi'>): ChartDocument[] =>
   s.multi.panes.map((_, i) => paneDocument(s, i));
 
+const NO_ENTRIES: string[] = [];
+
+/** The active watchlist's markets and section headings. */
+export const activeEntries = (s: Pick<PersistedState, 'watchlists' | 'activeWatchlist'>): string[] =>
+  (s.watchlists.find((w) => w.name === s.activeWatchlist) ?? s.watchlists[0])?.symbols ?? NO_ENTRIES;
+
 export const activeSymbols = (s: Pick<PersistedState, 'watchlists' | 'activeWatchlist'>): string[] =>
-  (s.watchlists.find((w) => w.name === s.activeWatchlist) ?? s.watchlists[0])?.symbols ?? [];
+  onlySymbols(activeEntries(s));
 
 const CHART_TYPE_IDS = new Set(['candles', 'hollow', 'bars', 'line', 'area', 'baseline', 'heikin', 'renko', 'linebreak', 'range', 'kagi', 'pnf']);
 
@@ -317,6 +374,18 @@ const symbolOf = (input: unknown): string | undefined => (typeof input === 'stri
 const knownSymbols = (input: unknown): string[] =>
   [...new Set(list<unknown>(input).map(symbolOf).filter((id): id is string => Boolean(id)))];
 
+/** Watchlist entries: known symbols and tidy section headings, each once. */
+function knownEntries(input: unknown): string[] {
+  let sections = 0;
+  const entries = list<unknown>(input).flatMap((raw) => {
+    if (typeof raw !== 'string') return [];
+    if (!isSection(raw)) return symbolOf(raw) ?? [];
+    const heading = sectionEntry(raw);
+    return heading && (sections += 1) <= MAX_SECTIONS ? heading : [];
+  });
+  return [...new Set(entries)];
+}
+
 /** Brings the symbol of each saved record up to the stored form. */
 const withSymbol = <T extends { symbol: string }>(records: T[]): T[] =>
   records.map((r) => ({ ...r, symbol: symbolOf(r.symbol) ?? r.symbol }));
@@ -348,7 +417,7 @@ function sanitizeWatchlists(s: LegacyState, fallback: Watchlist[]): Watchlist[] 
     const name = typeof w?.name === 'string' ? w.name.trim().slice(0, 60) : '';
     if (!name || seen.has(name)) return [];
     seen.add(name);
-    return [{ name, symbols: knownSymbols(w.symbols) }];
+    return [{ name, symbols: knownEntries(w.symbols) }];
   });
   return lists.length ? lists : fallback;
 }
@@ -371,11 +440,19 @@ export function sanitizePersisted(input: LegacyState | undefined): PersistedStat
     removeLocked: Boolean(s.removeLocked),
     favorites: Array.isArray(s.favorites) ? s.favorites.filter((f) => parseTimeframe(f)) : base.favorites,
     magnet: Boolean(s.magnet),
-    cursor: s.cursor === 'arrow' ? 'arrow' : 'cross',
+    favoriteTools: [...new Set(list<FavoriteTool>(s.favoriteTools).filter(isFavoriteTool))],
+    favoriteBar: s.favoriteBar !== false,
+    cursor: CURSOR_MODES.includes(s.cursor as CursorMode) ? (s.cursor as CursorMode) : 'cross',
+    stayInDrawing: Boolean(s.stayInDrawing),
+    lockDrawings: Boolean(s.lockDrawings),
+    animations: s.animations !== false,
+    drawingTemplates: list<unknown>(s.drawingTemplates).filter(isTemplate).slice(0, MAX_TEMPLATES),
     toolStyles: sanitizeToolStyles(s.toolStyles),
     activeLayoutId: typeof s.activeLayoutId === 'string' ? s.activeLayoutId : null,
     activeWatchlist: watchlists.find((w) => w.name === s.activeWatchlist)?.name ?? watchlists[0].name,
     watchColumns: columns.length ? columns : base.watchColumns,
+    collapsedSections: [...new Set(list<unknown>(s.collapsedSections))].filter((key): key is string =>
+      watchlists.some((w) => w.symbols.some((e) => isSection(e) && collapseKey(w.name, e) === key))),
     panels,
     drawings: sanitizeDrawings(s.drawings),
     watchlists,
@@ -397,8 +474,8 @@ export function sanitizePersisted(input: LegacyState | undefined): PersistedStat
 const HISTORY = 100;
 
 export const PERSISTED_KEYS = [
-  'chart', 'multi', 'theme', 'chartTheme', 'removeLocked', 'favorites', 'magnet', 'cursor', 'toolStyles', 'activeLayoutId', 'activeWatchlist',
-  'watchColumns', 'panels', 'drawings', 'watchlists', 'layouts', 'alerts', 'alertLog', 'journal', 'scripts', 'ownerId',
+  'chart', 'multi', 'theme', 'chartTheme', 'removeLocked', 'favorites', 'magnet', 'favoriteTools', 'favoriteBar', 'cursor',
+  'stayInDrawing', 'lockDrawings', 'animations', 'drawingTemplates', 'toolStyles', 'activeLayoutId', 'activeWatchlist', 'watchColumns', 'collapsedSections', 'panels', 'drawings', 'watchlists', 'layouts', 'alerts', 'alertLog', 'journal', 'scripts', 'ownerId',
 ] as const satisfies ReadonlyArray<keyof PersistedState>;
 
 export function pickPersisted(s: PersistedState): PersistedState {
@@ -579,7 +656,56 @@ export const useWorkspace = create<WorkspaceState>()(
         setTool: (tool) => set({ tool, selectedDrawing: null }),
         select: (selectedDrawing) => set({ selectedDrawing }),
         toggleMagnet: () => set((s) => ({ magnet: !s.magnet })),
+        toggleFavoriteTool: (tool) =>
+          set((s) => {
+            const had = s.favoriteTools.includes(tool);
+            return {
+              favoriteTools: had ? s.favoriteTools.filter((t) => t !== tool) : [...s.favoriteTools, tool],
+              // Starring a tool brings the toolbar back if it was put away.
+              favoriteBar: had ? s.favoriteBar : true,
+            };
+          }),
+        setFavoriteBar: (favoriteBar) => set({ favoriteBar }),
         setCursor: (cursor) => set({ cursor, tool: null }),
+        saveTemplate: (drawingId, input) => {
+          const drawing = symbolDrawings().find((d) => d.id === drawingId);
+          const name = input.trim().slice(0, 40);
+          if (!drawing || !name) return false;
+          const others = get().drawingTemplates.filter((t) => !(t.type === drawing.type && t.name === name));
+          if (others.length >= MAX_TEMPLATES) {
+            set({ notice: `Up to ${MAX_TEMPLATES} templates can be saved.` });
+            return false;
+          }
+          const look = structuredClone(appearance(drawing));
+          set({
+            drawingTemplates: [...others, { ...look, id: uid(), name, type: drawing.type }],
+            notice: `Template “${name}” saved`,
+          });
+          return true;
+        },
+        applyTemplate: (drawingId, templateId) => {
+          const template = get().drawingTemplates.find((t) => t.id === templateId);
+          const drawing = symbolDrawings().find((d) => d.id === drawingId);
+          if (!template || drawing?.type !== template.type) return;
+          const { style, textStyle, options } = structuredClone(template);
+          get().updateDrawing(drawingId, { style, textStyle, options });
+        },
+        deleteTemplate: (templateId) =>
+          set((s) => ({ drawingTemplates: s.drawingTemplates.filter((t) => t.id !== templateId) })),
+        cloneDrawing: (id) => {
+          const clipboard = get().clipboard;
+          set({ selectedDrawing: id });
+          get().copySelected();
+          get().paste();
+          // Cloning leaves whatever was copied earlier ready to paste.
+          set({ clipboard, notice: null });
+        },
+        reorderDrawing: (id, to) => {
+          const found = symbolDrawings().find((d) => d.id === id);
+          if (!found) return;
+          const rest = symbolDrawings().filter((d) => d.id !== id);
+          get().commitDrawings(to === 'front' ? [...rest, found] : [found, ...rest]);
+        },
         commitDrawings: (drawings, symbol) => {
           record();
           writeDrawings(drawings, symbol);
@@ -646,6 +772,8 @@ export const useWorkspace = create<WorkspaceState>()(
           set({
             watchlists: watchlists.map((w) => (w.name === name ? { ...w, name: next } : w)),
             activeWatchlist: activeWatchlist === name ? next : activeWatchlist,
+            collapsedSections: get().collapsedSections.map((key) =>
+              (key.startsWith(collapseKey(name, '')) ? collapseKey(next, key.slice(name.length + 1)) : key)),
           });
           return true;
         },
@@ -653,31 +781,74 @@ export const useWorkspace = create<WorkspaceState>()(
           const { watchlists, activeWatchlist } = get();
           if (watchlists.length < 2) return set({ notice: 'Keep at least one watchlist.' });
           const rest = watchlists.filter((w) => w.name !== name);
-          set({ watchlists: rest, activeWatchlist: activeWatchlist === name ? rest[0].name : activeWatchlist });
+          set({
+            watchlists: rest,
+            activeWatchlist: activeWatchlist === name ? rest[0].name : activeWatchlist,
+            collapsedSections: get().collapsedSections.filter((key) => !key.startsWith(collapseKey(name, ''))),
+          });
         },
         setActiveWatchlist: (name) => {
           if (get().watchlists.some((w) => w.name === name)) set({ activeWatchlist: name });
         },
-        addToWatchlist: (symbol, target = get().activeWatchlist) => {
+        addToWatchlist: (symbol, target = get().activeWatchlist, section) => {
           const found = get().watchlists.find((w) => w.name === target);
           const id = symbolOf(symbol);
           if (!found || !id || found.symbols.includes(id)) return;
-          if (full('watchlist_symbols', found.symbols.length, 'symbols in a watchlist')) return;
-          editList((symbols) => [...symbols, id], target);
+          if (full('watchlist_symbols', onlySymbols(found.symbols).length, 'symbols in a watchlist')) return;
+          editList((entries) => (section === undefined ? [...entries, id] : insertIntoSection(entries, id, section)), target);
         },
-        removeFromWatchlist: (symbol) => editList((symbols) => symbols.filter((w) => w !== symbol)),
-        moveInWatchlist: (symbol, toIndex) =>
-          editList((symbols) => {
-            if (!symbols.includes(symbol)) return symbols;
-            const next = symbols.filter((w) => w !== symbol);
-            next.splice(Math.max(0, Math.min(toIndex, next.length)), 0, symbol);
-            return next;
+        removeFromWatchlist: (symbol) => editList((entries) => entries.filter((e) => e !== symbol)),
+        moveInWatchlist: (entry, toIndex) => editList((entries) => moveEntry(entries, entry, toIndex)),
+        replaceWatchlist: (entries) => {
+          let room = get().limits.watchlist_symbols ?? Infinity;
+          const valid = knownEntries(entries).filter((e) => isSection(e) || room-- > 0);
+          editList(() => valid);
+        },
+        addSection: (name, before) => {
+          const entries = activeEntries(get());
+          const heading = sectionEntry(name);
+          if (!heading) return false;
+          if (entries.includes(heading)) {
+            get().notify(`This list already has a section called “${sectionName(heading)}”.`);
+            return false;
+          }
+          if (countSections(entries) >= MAX_SECTIONS) {
+            get().notify(`A list can have up to ${MAX_SECTIONS} sections.`);
+            return false;
+          }
+          const at = before === undefined ? -1 : entries.indexOf(before);
+          editList((current) => (at < 0 ? [...current, heading] : [...current.slice(0, at), heading, ...current.slice(at)]));
+          return true;
+        },
+        renameSection: (section, name) => {
+          const entries = activeEntries(get());
+          const heading = sectionEntry(name);
+          if (!heading || !entries.includes(section)) return false;
+          if (heading === section) return true;
+          if (entries.includes(heading)) {
+            get().notify(`This list already has a section called “${sectionName(heading)}”.`);
+            return false;
+          }
+          const { activeWatchlist, collapsedSections } = get();
+          editList((current) => current.map((e) => (e === section ? heading : e)));
+          const was = collapseKey(activeWatchlist, section);
+          set({ collapsedSections: collapsedSections.map((k) => (k === was ? collapseKey(activeWatchlist, heading) : k)) });
+          return true;
+        },
+        removeSection: (section) => {
+          const key = collapseKey(get().activeWatchlist, section);
+          editList((entries) => entries.filter((e) => e !== section));
+          set((s) => ({ collapsedSections: s.collapsedSections.filter((k) => k !== key) }));
+        },
+        moveWatchSection: (section, before) => editList((entries) => moveSection(entries, section, before)),
+        moveToSection: (symbol, section) =>
+          editList((entries) => (entries.includes(symbol) ? insertIntoSection(entries, symbol, section) : entries)),
+        toggleSection: (section) =>
+          set((s) => {
+            const key = collapseKey(s.activeWatchlist, section);
+            const folded = s.collapsedSections.includes(key);
+            return { collapsedSections: folded ? s.collapsedSections.filter((k) => k !== key) : [...s.collapsedSections, key] };
           }),
-        replaceWatchlist: (symbols) => {
-          const max = get().limits.watchlist_symbols ?? Infinity;
-          const valid = knownSymbols(symbols);
-          editList(() => valid.slice(0, max));
-        },
         setWatchColumns: (watchColumns) => {
           if (watchColumns.length) set({ watchColumns });
         },
@@ -727,6 +898,14 @@ export const useWorkspace = create<WorkspaceState>()(
           return true;
         },
         patchAlert: (id, patch) => set((s) => ({ alerts: s.alerts.map((a) => (a.id === id ? { ...a, ...patch } : a)) })),
+        moveAlert: (id, price) =>
+          set((s) => ({
+            alerts: s.alerts.map((a) =>
+              a.id === id && a.condition.kind === 'price' && a.condition.value !== price
+                // Bars that closed before the move must not count against the new level.
+                ? { ...a, condition: { ...a.condition, value: price }, createdAt: Date.now(), lastFiredAt: null, lastFiredBar: null }
+                : a),
+          })),
         removeAlert: (id) => set((s) => ({ alerts: s.alerts.filter((a) => a.id !== id) })),
         logAlert: (event) => set((s) => ({ alertLog: [event, ...s.alertLog].slice(0, MAX_ALERT_LOG) })),
         clearAlertLog: () => set({ alertLog: [] }),

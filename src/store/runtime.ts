@@ -2,6 +2,7 @@
 
 import { create } from 'zustand';
 import type { ChartController, LegendData } from '@/chart/ChartController';
+import type { ContextRequest } from '@/chart/DrawingLayer';
 import type { Alert, AlertEvent } from '@/lib/alerts/model';
 import type { FeedInfo } from '@/lib/feed/ChartFeed';
 import type { RangeId } from '@/lib/market/ranges';
@@ -9,7 +10,11 @@ import type { SyncStatus } from '@/lib/persistence/sync';
 import type { ReplaySession } from '@/lib/replay/session';
 import { useWorkspace } from './workspace';
 
-export type DialogName = 'search' | 'watch-search' | 'indicators' | 'settings' | 'screener' | null;
+export type DialogName =
+  | 'search' | 'watch-search' | 'indicators' | 'settings' | 'screener' | 'shortcuts' | 'interval' | null;
+
+/** The right-click menu of a chart: where it was opened and what was there. */
+export type ChartMenu = ContextRequest & { pane: number };
 
 export type ViewGoal =
   | { kind: 'range'; id: RangeId; timeframe: string }
@@ -35,6 +40,8 @@ interface RuntimeState {
   panes: Array<PaneRuntime | undefined>;
   dialog: DialogName;
   dialogQuery: string;
+  /** Watchlist section the symbol search adds to; undefined adds at the end. */
+  watchSection: string | null | undefined;
   editingIndicator: string | null;
   /** Drawing whose settings dialog is open. */
   editingDrawing: string | null;
@@ -50,6 +57,11 @@ interface RuntimeState {
   user: { id: string; email: string } | null;
   sync: { status: SyncStatus; message?: string } | null;
   hideDrawings: boolean;
+  /** The next drag on a chart picks a range to zoom into. */
+  zooming: boolean;
+  chartMenu: ChartMenu | null;
+  /** The watchlist was opened during this bar replay, so it stays. */
+  replayWatchlist: boolean;
   /** Pushes unsaved changes before signing out. */
   flush: (() => Promise<void>) | null;
   open(dialog: DialogName, query?: string): void;
@@ -72,6 +84,7 @@ export const useRuntime = create<RuntimeState>()((set) => ({
   panes: [],
   dialog: null,
   dialogQuery: '',
+  watchSection: undefined,
   editingIndicator: null,
   editingDrawing: null,
   drawingTab: 'style',
@@ -82,8 +95,11 @@ export const useRuntime = create<RuntimeState>()((set) => ({
   user: null,
   sync: null,
   hideDrawings: false,
+  zooming: false,
+  chartMenu: null,
+  replayWatchlist: false,
   flush: null,
-  open: (dialog, dialogQuery = '') => set({ dialog, dialogQuery }),
+  open: (dialog, dialogQuery = '') => set({ dialog, dialogQuery, watchSection: undefined }),
   setPane: (index, patch) =>
     set((s) => {
       const panes = [...s.panes];

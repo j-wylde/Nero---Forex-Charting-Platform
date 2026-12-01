@@ -26,7 +26,7 @@ export function ColorField({ label, value, onChange }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" aria-label={label} aria-expanded={open} title={label} onClick={() => setOpen((v) => !v)}
+      <button type="button" aria-label={label} aria-expanded={open} data-tip={label} onClick={() => setOpen((v) => !v)}
         className={`touch-target size-7 shrink-0 rounded border p-0.5 ${open ? 'border-accent' : 'border-line'}`}>
         <span aria-hidden className="block size-full rounded-sm" style={{ background: value }} />
       </button>

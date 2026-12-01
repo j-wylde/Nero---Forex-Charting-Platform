@@ -43,14 +43,17 @@ export interface StoreLike {
 
 const preferencesOf = (s: PersistedState): RemotePreferences => ({
   chart: s.chart, multi: s.multi, theme: s.theme, chartTheme: s.chartTheme, removeLocked: s.removeLocked,
-  favorites: s.favorites, magnet: s.magnet,
-  cursor: s.cursor, toolStyles: s.toolStyles, activeLayoutId: s.activeLayoutId, activeWatchlist: s.activeWatchlist,
-  watchColumns: s.watchColumns, panels: s.panels, watchlistOrder: s.watchlists.map((w) => w.name),
+  favorites: s.favorites, magnet: s.magnet, favoriteTools: s.favoriteTools, favoriteBar: s.favoriteBar,
+  cursor: s.cursor, toolStyles: s.toolStyles, stayInDrawing: s.stayInDrawing, lockDrawings: s.lockDrawings,
+  animations: s.animations, drawingTemplates: s.drawingTemplates, activeLayoutId: s.activeLayoutId, activeWatchlist: s.activeWatchlist,
+  watchColumns: s.watchColumns, collapsedSections: s.collapsedSections, panels: s.panels, watchlistOrder: s.watchlists.map((w) => w.name),
 });
 
 const PREFERENCE_KEYS = [
-  'chart', 'multi', 'theme', 'chartTheme', 'removeLocked', 'favorites', 'magnet', 'cursor', 'toolStyles', 'activeLayoutId', 'activeWatchlist',
-  'watchColumns', 'panels',
+  'chart', 'multi', 'theme', 'chartTheme', 'removeLocked', 'favorites', 'magnet', 'favoriteTools', 'favoriteBar', 'cursor', 'toolStyles',
+  'stayInDrawing', 'lockDrawings', 'animations', 'drawingTemplates',
+  'activeLayoutId', 'activeWatchlist',
+  'watchColumns', 'collapsedSections', 'panels',
 ] as const;
 
 /** Preferences hold the order of the watchlists, not their contents. */

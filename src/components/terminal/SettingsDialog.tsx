@@ -27,6 +27,7 @@ export function SettingsDialog() {
   const settings = useWorkspace((s) => s.chart.settings);
   const theme = useWorkspace((s) => s.chartTheme);
   const multiple = useWorkspace((s) => s.multi.grid !== '1');
+  const animations = useWorkspace((s) => s.animations);
   const { setSettings: set, setChartTheme, applySettingsToAll } = useWorkspace.getState();
   const close = () => useRuntime.getState().open(null);
 
@@ -127,6 +128,13 @@ export function SettingsDialog() {
               <ColorField label="Crosshair colour" value={canvas.crosshair ?? colors.muted} onChange={(crosshair) => surface({ crosshair })} />
             </Line>
             {check('watermark', 'Symbol watermark')}
+            <label className="flex min-h-9 items-center gap-2.5 border-t border-line pt-2">
+              <input type="checkbox" className="size-4 accent-(--accent)" checked={animations}
+                onChange={(e) => useWorkspace.setState({ animations: e.target.checked })} />
+              <span>Animations and momentum scrolling
+                <span className="block text-[11px] text-mute">Applies to every chart. A device set to reduce motion has them off.</span>
+              </span>
+            </label>
           </>
         )}
       </div>

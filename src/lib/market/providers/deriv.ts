@@ -169,6 +169,8 @@ export const deriv: MarketDataProvider = {
     code(14400, '4h'), code(28800, '8h'), code(DAY, '1D'),
   ],
   liveMode: () => ({ kind: 'deriv-ws' }),
+  // Daily history reaches back about a year.
+  windowedHistory: true,
 
   async fetchBars({ symbol, interval, limit, before }) {
     checkSymbol(symbol);

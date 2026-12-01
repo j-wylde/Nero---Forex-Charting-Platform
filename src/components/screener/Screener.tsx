@@ -13,7 +13,7 @@ import { scanMarkets } from '@/lib/screener/scan';
 import { FIELDS, passes, PRESETS, ratingLabel, type Field, type Filter } from '@/lib/screener/screen';
 import { useRuntime } from '@/store/runtime';
 import { useScreener, type ScreenRow, type ScreenUniverse } from '@/store/screener';
-import { useWorkspace } from '@/store/workspace';
+import { activeSymbols, useWorkspace } from '@/store/workspace';
 import { Dialog } from '@/components/ui/Dialog';
 import { IconButton } from '@/components/ui/IconButton';
 
@@ -29,8 +29,7 @@ const COLUMNS: Array<{ id: Column; label: string }> = [
 /** The markets to scan. "preferred" takes each once, from the first broker that can serve it. */
 function symbolsFor(universe: ScreenUniverse, source: ProviderId | 'preferred', usable: ProviderId[]): string[] {
   if (universe === 'watchlist') {
-    const { watchlists, activeWatchlist } = useWorkspace.getState();
-    return watchlists.find((w) => w.name === activeWatchlist)?.symbols ?? [];
+    return activeSymbols(useWorkspace.getState());
   }
   const taken = new Set<string>();
   return SYMBOLS.filter((s) => {

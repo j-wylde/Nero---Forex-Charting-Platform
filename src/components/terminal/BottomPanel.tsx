@@ -70,9 +70,9 @@ function ObjectTree() {
                 <span style={{ color: d.style.color }}>■ </span>{DRAWING_META[d.type].label}
                 <span className="text-mute"> {d.type === 'text' ? d.text : formatPrice(d.points[0].price, market.precision)}</span>
               </button>
-              <IconButton label={d.hidden ? 'Show' : 'Hide'} onClick={() => w.updateDrawing(d.id, { hidden: !d.hidden })}>{d.hidden ? <EyeOff size={13} /> : <Eye size={13} />}</IconButton>
-              <IconButton label={d.locked ? 'Unlock' : 'Lock'} onClick={() => w.updateDrawing(d.id, { locked: !d.locked })}>{d.locked ? <Lock size={13} /> : <LockOpen size={13} />}</IconButton>
-              <IconButton label="Delete" onClick={() => w.removeDrawing(d.id)}><Trash2 size={13} /></IconButton>
+              <IconButton label={d.hidden ? 'Show' : 'Hide'} onClick={() => w.updateDrawing(d.id, { hidden: !d.hidden })}>{d.hidden ? <EyeOff size={16} /> : <Eye size={16} />}</IconButton>
+              <IconButton label={d.locked ? 'Unlock' : 'Lock'} onClick={() => w.updateDrawing(d.id, { locked: !d.locked })}>{d.locked ? <Lock size={16} /> : <LockOpen size={16} />}</IconButton>
+              <IconButton label="Delete" onClick={() => w.removeDrawing(d.id)}><Trash2 size={16} /></IconButton>
             </li>
           ))}
         </ul>
@@ -84,9 +84,9 @@ function ObjectTree() {
           {indicators.map((i) => (
             <li key={i.uid} className="flex items-center rounded hover:bg-hover">
               <span className="min-w-0 flex-1 truncate px-2">{instanceLabel(i)}</span>
-              <IconButton label={i.hidden ? 'Show' : 'Hide'} onClick={() => w.updateIndicator(i.uid, { hidden: !i.hidden })}>{i.hidden ? <EyeOff size={13} /> : <Eye size={13} />}</IconButton>
-              <IconButton label="Settings" onClick={() => useRuntime.setState({ editingIndicator: i.uid })}><Settings2 size={13} /></IconButton>
-              <IconButton label="Remove" onClick={() => w.removeIndicator(i.uid)}><Trash2 size={13} /></IconButton>
+              <IconButton label={i.hidden ? 'Show' : 'Hide'} onClick={() => w.updateIndicator(i.uid, { hidden: !i.hidden })}>{i.hidden ? <EyeOff size={16} /> : <Eye size={16} />}</IconButton>
+              <IconButton label="Settings" onClick={() => useRuntime.setState({ editingIndicator: i.uid })}><Settings2 size={16} /></IconButton>
+              <IconButton label="Remove" onClick={() => w.removeIndicator(i.uid)}><Trash2 size={16} /></IconButton>
             </li>
           ))}
         </ul>
@@ -125,18 +125,18 @@ export function BottomPanel() {
   if (!bottomOpen) return null;
   const tab = TABS.find((t) => t.id === bottomTab) ?? TABS[0];
   return (
-    <section aria-label="Bottom panel" style={{ height: bottomHeight }} className="relative flex max-h-[70dvh] shrink-0 flex-col bg-panel">
+    <section aria-label="Bottom panel" style={{ height: bottomHeight }} className="anim-rise relative flex max-h-[70dvh] shrink-0 flex-col bg-panel">
       <ResizeHandle axis="y" value={bottomHeight} min={110} max={700} onChange={(v) => setPanels({ bottomHeight: v })} />
       <header className="flex shrink-0 items-center gap-1 border-b border-line px-1">
         <div role="tablist" className="flex min-w-0 flex-1 overflow-x-auto">
           {TABS.map((t) => (
             <button key={t.id} type="button" role="tab" aria-selected={tab.id === t.id} onClick={() => openBottomTab(t.id)}
-              className={`touch-target shrink-0 border-b-2 px-3 py-1.5 ${tab.id === t.id ? 'border-accent text-accent' : 'border-transparent text-mute'}`}>
+              className={`touch-target shrink-0 border-b-2 px-3.5 py-2 text-sm ${tab.id === t.id ? 'border-accent text-accent' : 'border-transparent text-mute'}`}>
               {t.label}
             </button>
           ))}
         </div>
-        <IconButton label="Close bottom panel" onClick={() => setPanels({ bottomOpen: false })}><X size={15} /></IconButton>
+        <IconButton label="Close bottom panel" onClick={() => setPanels({ bottomOpen: false })}><X size={19} /></IconButton>
       </header>
       <div className="min-h-0 flex-1 overflow-auto">
         <Suspense fallback={<p className="p-3 text-mute">Loading…</p>}>{tab.content()}</Suspense>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import type { DrawingType } from '@/lib/drawings/model';
+import { TOOL_SHORTCUTS, type DrawingType } from '@/lib/drawings/model';
 import { stepReplay, togglePlay } from '@/lib/replay/controls';
 import { useReplay } from '@/store/replay';
 import { activePane, useRuntime } from '@/store/runtime';
@@ -10,9 +10,10 @@ import { useWorkspace } from '@/store/workspace';
 /** Places where key presses belong to the control, not the chart. Colour pickers and tick boxes take no text. */
 const TYPING = 'input:not([type=color], [type=checkbox], [type=radio], [type=range]), textarea, select, [contenteditable="true"], dialog';
 
-const ALT_TOOLS: Record<string, DrawingType> = {
-  KeyT: 'trend', KeyH: 'hline', KeyV: 'vline', KeyF: 'fib', KeyR: 'rect',
-};
+// Matched by physical key, as Alt changes the typed character on some systems.
+const ALT_TOOLS = Object.fromEntries(
+  Object.entries(TOOL_SHORTCUTS).map(([tool, letter]) => [`Key${letter}`, tool as DrawingType]),
+);
 
 export function useShortcuts() {
   useEffect(() => {
@@ -21,7 +22,8 @@ export function useShortcuts() {
       if (target.closest(TYPING)) return;
       const w = useWorkspace.getState();
       const runtime = useRuntime.getState();
-      if (runtime.dialog || runtime.editingIndicator || runtime.editingDrawing || runtime.editingScript || runtime.alertDraft || runtime.themePrompt) return;
+      if (runtime.dialog || runtime.editingIndicator || runtime.editingDrawing || runtime.editingScript || runtime.alertDraft ||
+        runtime.themePrompt || runtime.chartMenu) return;
       const command = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
 
@@ -53,8 +55,20 @@ export function useShortcuts() {
         return;
       }
       if (e.key === 'Escape') {
+        useRuntime.setState({ zooming: false });
         w.setTool(null);
         return w.select(null);
+      }
+      // A focused button keeps its own Enter.
+      if (e.key === 'Enter' && w.tool && !target.closest('button, a')) return activePane().controller?.drawings.finish();
+      if (e.key === '?') {
+        e.preventDefault();
+        return runtime.open('shortcuts');
+      }
+      // Typing a number changes the interval.
+      if (/^[1-9]$/.test(e.key)) {
+        e.preventDefault();
+        return runtime.open('interval', e.key);
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && w.selectedDrawing) {
         e.preventDefault();

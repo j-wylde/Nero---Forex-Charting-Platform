@@ -2,7 +2,9 @@
 
 A charting terminal for forex, metals, indices, commodities, crypto, stocks and ETFs, built with Next.js, React, TypeScript, Tailwind CSS, Zustand, TanStack Query, TradingView Lightweight Charts™ and Supabase.
 
-**This is not yet the full product in the brief.** Charting, drawings, multi-chart layouts, watchlists, the screener, scripting, backtesting, bar replay, alerts, the journal and a weekly economic calendar are built. Community features, news, PDF reports and a server-side alert worker are not. See [docs/roadmap.md](docs/roadmap.md).
+**Continuing this project?** Start with [HANDOFF.md](HANDOFF.md) and [CLAUDE.md](CLAUDE.md).
+
+**This is not yet the full product in the brief.** Charting, drawings, multi-chart layouts, watchlists, the screener, scripting, backtesting, bar replay, alerts, the journal and a weekly economic calendar are built. Community features, news, PDF reports and a server-side alert worker are not. See [PROJECT_STATUS.md](PROJECT_STATUS.md) and [TODO.md](TODO.md).
 
 ## What works
 
@@ -11,7 +13,7 @@ A charting terminal for forex, metals, indices, commodities, crypto, stocks and 
 - **12 chart types:** candles, hollow, bars, line, area, baseline, Heikin Ashi, Renko, line break, range, Kagi, point and figure.
 - **Timeframes:** 1s to 12M, plus custom intervals. Intervals a source lacks are built from smaller bars (the status label says so).
 - **36 indicators,** including TDI, Ichimoku, Supertrend, VWAP, previous day/week/month levels, fair value gaps and session kill zones.
-- **13 drawing tools** with drag, resize from every side and corner, lock, hide, copy/paste, magnet, undo/redo and an object tree. A movable toolbar appears on the selected drawing. Each tool remembers its own style. Lines, shapes and Fibonacci take aligned, formatted text. Rectangles and channels have an optional middle line. Long and short position tools show their figures inside the box and move, widen and adjust stop and target independently. The remove button offers drawings, indicators or both.
+- **40 drawing tools** (lines, parallel channel, Fibonacci, Gann fan, harmonic and Elliott patterns, positions, measure, brush, shapes, text and stickers) with a favourites toolbar, templates, right-click menu and keyboard shortcuts, plus drag, resize from every side and corner, lock, hide, copy/paste, magnet, undo/redo and an object tree. A movable toolbar appears on the selected drawing. Each tool remembers its own style. Lines, shapes and Fibonacci take aligned, formatted text. Rectangles and channels have an optional middle line. Long and short position tools stay pending until price reaches the entry, show their figures inside the box and move, widen and adjust stop and target independently. The remove button offers drawings, indicators or both.
 - **Chart controls:** date ranges (1D to All), go to date, time zone, percent, log and auto scale, a **+** beside the price scale to set an alert or draw a line at that price.
 - **Appearance:** candle body, border and wick colours, canvas colours, hollow bodies; the chart theme can differ from the interface theme.
 - **Economic calendar:** this week's events with grey, yellow and red impact marks, filtered by impact and currency.
@@ -43,7 +45,7 @@ Open <http://localhost:3000>. With an empty `.env.local`, crypto (Binance) and f
 1. Keep your own `.env.local`. Delete any lines for data providers that are no longer listed in `.env.example`.
 2. Add the Capital.com lines below.
 3. Replace the project files, then run `npm install`.
-4. If you use Supabase, run `supabase/migrations/0003_broker_symbols.sql`. Without it, drawings on broker symbols cannot be saved to the cloud.
+4. If you use Supabase, run any migrations you have not run yet, in order: `0003_broker_symbols.sql` (drawings on broker symbols) and `0004_watchlist_sections.sql` (watchlist sections).
 
 ## Data sources
 
@@ -157,6 +159,3 @@ docs               architecture, providers, roadmap, risks
 ## Attribution
 
 Charts are drawn with [TradingView Lightweight Charts™](https://www.tradingview.com/) (Apache-2.0), Copyright (c) 2025 TradingView, Inc. Keep the on-chart attribution mark and the notice on the About page (`/about`). This project is not affiliated with or endorsed by TradingView, Binance, Deriv, Capital.com or Forex Factory.
-#   N e r o - - - F o r e x - C h a r t i n g - P l a t f o r m  
- #   N e r o - - - F o r e x - C h a r t i n g - P l a t f o r m  
- 

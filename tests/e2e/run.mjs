@@ -475,7 +475,10 @@ for (const [name, viewport] of [['phone', { width: 390, height: 780 }], ['tablet
     const toggle = mobile.page.getByRole('button', { name: 'Side panel' });
     await toggle.scrollIntoViewIfNeeded();
     await toggle.click();
-    await mobile.page.getByRole('complementary', { name: 'Market panel' }).locator('button', { hasText: 'ETHUSD' }).first().click();
+    const markets = mobile.page.getByRole('complementary', { name: 'Market panel' });
+    await markets.locator('li[data-symbol="BINANCE:ETHUSD"]').getByText('%').waitFor();
+    await shot(mobile.page, `09-${name}-watchlist`);
+    await markets.locator('button', { hasText: 'ETHUSD' }).first().click();
     await expectStatus(mobile.page, /ETHUSDT/);
   });
   await step(`${name}: draws by touch`, async () => {

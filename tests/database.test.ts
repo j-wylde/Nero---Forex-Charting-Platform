@@ -48,6 +48,7 @@ beforeAll(async () => {
   await db.exec(readFileSync('supabase/migrations/0001_foundation.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/0002_workspace_documents.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/0003_broker_symbols.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/0004_watchlist_sections.sql', 'utf8'));
   await db.query(`insert into auth.users (id, email) values ($1, 'ada@example.com'), ($2, 'bo@example.com')`, [A, B]);
 });
 
@@ -112,6 +113,9 @@ describe('database migration', () => {
     await upsert('{EURUSD,XAUUSD}');
     await expect(upsert('{A,B,C}')).rejects.toThrow(/watchlist_symbols/);
     await expect(upsert('{A}', 'Second')).rejects.toThrow(/Plan limit reached: watchlists/);
+    // Section headings are not symbols, but cannot pile up without bound.
+    await upsert('{"###Majors",EURUSD,"###Metals",XAUUSD}');
+    await expect(upsert(`{${Array.from({ length: 41 }, (_, i) => `###S${i}`).join(',')}}`)).rejects.toThrow(/watchlist_sections/);
   });
 
   it('rejects oversized or malformed documents', async () => {

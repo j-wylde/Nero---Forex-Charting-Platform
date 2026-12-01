@@ -64,6 +64,32 @@ async function older(epic: string, resolution: string, seconds: number, limit: n
 const finite = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
 
+type MarketSnapshot = Record<string, unknown>;
+const record = (value: unknown): MarketSnapshot =>
+  value && typeof value === 'object' ? (value as MarketSnapshot) : {};
+const rows = (value: unknown): MarketSnapshot[] => (Array.isArray(value) ? value.map(record) : []);
+
+/**
+ * Latest prices for up to 50 markets. Asked for markets by epic, Capital.com
+ * answers `marketDetails` (instrument and snapshot); its search and full list
+ * answer flat `markets` rows. Both are read.
+ */
+async function readSnapshots(epics: string[], found: Map<string, MarketSnapshot>): Promise<void> {
+  const reply = await capitalGet(`/api/v1/markets?${new URLSearchParams({ epics: epics.join(',') })}`);
+  if (reply.status !== 200) {
+    // One code the account cannot see must not blank the rest: narrow it down.
+    if (epics.length === 1) return;
+    const half = Math.ceil(epics.length / 2);
+    await readSnapshots(epics.slice(0, half), found);
+    await readSnapshots(epics.slice(half), found);
+    return;
+  }
+  for (const detail of rows(reply.body.marketDetails)) {
+    found.set(String(record(detail.instrument).epic), record(detail.snapshot));
+  }
+  for (const market of rows(reply.body.markets)) found.set(String(market.epic), market);
+}
+
 export const capital: MarketDataProvider = {
   id: 'capital',
   label: 'Capital.com',
@@ -87,12 +113,9 @@ export const capital: MarketDataProvider = {
   },
 
   async fetchQuotes(symbols) {
-    const found = new Map<string, Record<string, unknown>>();
+    const found = new Map<string, MarketSnapshot>();
     for (let i = 0; i < symbols.length; i += QUOTE_BATCH) {
-      const epics = symbols.slice(i, i + QUOTE_BATCH).map((s) => s.code);
-      const reply = await capitalGet(`/api/v1/markets?${new URLSearchParams({ epics: epics.join(',') })}`);
-      const markets = Array.isArray(reply.body.markets) ? (reply.body.markets as Array<Record<string, unknown>>) : [];
-      for (const market of markets) found.set(String(market.epic), market);
+      await readSnapshots(symbols.slice(i, i + QUOTE_BATCH).map((s) => s.code), found);
     }
     return symbols.map(({ id, code }): Quote => {
       const market = found.get(code);

@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as candlesRoute } from '@/app/api/market/candles/route';
 import { binance } from '@/lib/market/providers/binance';
+import { deriv } from '@/lib/market/providers/deriv';
 import { keyedDataAllowed } from '@/lib/market/providers/registry';
 import { fetchJson, RateLimiter } from '@/lib/market/server/http';
 import { TtlCache } from '@/lib/market/server/cache';
@@ -115,6 +116,47 @@ describe('candle service', () => {
   it('refuses timeframes a broker cannot build', async () => {
     vi.stubEnv('DISABLE_DERIV', 'false');
     await expect(getCandles({ ...request('30s', 10), symbol: 'DERIV:EURUSD' })).rejects.toMatchObject({ code: 'unsupported' });
+  });
+});
+
+describe('a broker whose history is a rolling window', () => {
+  const DAY = 86_400;
+  const at = (date: string) => Date.parse(`${date}T00:00:00Z`) / 1000;
+  /** Weekdays from Thursday 27 November 2025, with nothing older to give. */
+  const days = Array.from({ length: 80 }, (_, i) => at('2025-11-27') + i * DAY)
+    .filter((t) => ![0, 6].includes(new Date(t * 1000).getUTCDay()))
+    .map((time, i) => ({ time, open: 100 + i, high: 101 + i, low: 99 + i, close: 100.5 + i, volume: 0 }));
+
+  const load = async (tf: string, bars = days, extra = {}) => {
+    vi.stubEnv('DISABLE_DERIV', '');
+    vi.spyOn(deriv, 'fetchBars').mockImplementation(async ({ before }) =>
+      before && before <= bars[0].time ? { bars: [], hasMore: false } : { bars: bars.filter((c) => !before || c.time < before), hasMore: true });
+    return getCandles({ symbol: 'DERIV:EURUSD', timeframe: requireTimeframe(tf), limit: 1000, ...extra });
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it('leaves out the week and month the window cuts through', async () => {
+    const weekly = await load('1W');
+    expect(weekly.candles[0].time).toBe(at('2025-12-01'));
+    clearMarketCaches();
+    const monthly = await load('1M');
+    expect(monthly.candles[0].time).toBe(at('2025-12-01'));
+    expect(monthly.hasMore).toBe(false);
+  });
+
+  it('leaves out the cut-off year', async () => {
+    const yearly = await load('12M');
+    expect(yearly.candles.map((c) => c.time)).toEqual([at('2026-01-01')]);
+  });
+
+  it('keeps a first period the history covers from its start', async () => {
+    const monthly = await load('1M', days.filter((c) => c.time >= at('2025-12-01')));
+    expect(monthly.candles[0].time).toBe(at('2025-12-01'));
+  });
+
+  it('returns nothing for an older page holding only the cut-off period', async () => {
+    const older = await load('1M', days, { before: at('2025-12-01') });
+    expect(older).toMatchObject({ candles: [], hasMore: false });
   });
 });
 

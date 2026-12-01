@@ -68,12 +68,12 @@ export interface AlertEvent {
 export const MAX_ALERT_LOG = 300;
 export const DEFAULT_NOTIFY: AlertNotify = { popup: true, browser: false, sound: true, webhookUrl: '' };
 
-/** Price levels still being watched on a symbol, for drawing them on its charts. */
-export function priceAlertLevels(alerts: Alert[], symbol: string, now: number): number[] {
+/** Price alerts still being watched on a symbol, for drawing them on its charts. */
+export function priceAlertMarks(alerts: Alert[], symbol: string, now: number): Array<{ id: string; price: number }> {
   return alerts.flatMap((a) =>
     a.symbol === symbol && a.status === 'active' && a.condition.kind === 'price' &&
     (a.expiresAt === null || a.expiresAt > now)
-      ? [a.condition.value]
+      ? [{ id: a.id, price: a.condition.value }]
       : []);
 }
 

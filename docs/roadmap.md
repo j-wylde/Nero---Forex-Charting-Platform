@@ -1,5 +1,7 @@
 # Status and roadmap
 
+> Newer state is in [../PROJECT_STATUS.md](../PROJECT_STATUS.md) and [../TODO.md](../TODO.md). The order of work below still applies.
+
 Updated 29 November 2026. “Tested” means automated tests against local stand-ins (303 unit, broker, feed, sync and database tests; 56 browser steps in Chromium). On the owner's machine, `check:providers` passed for Binance and Deriv candles on 28 November 2026. **Capital.com, the calendar feed and Deriv's live stream have not been checked against the live services.** Cloud saving has not been run against a hosted Supabase project by the developer.
 
 ## Status
@@ -17,7 +19,7 @@ Updated 29 November 2026. “Tested” means automated tests against local stand
 ### Phase 3 remainder
 
 - Indicators: volume profile (session, visible range, fixed range), anchored VWAP, order/breaker/mitigation blocks, inverse FVG, BOS/CHoCH/MSS, liquidity sweeps and pools, equal highs/lows, premium/discount, OTE, Judas swing, displacement, consequent encroachment.
-- Drawings: regression trend, Fibonacci extension and channel, pitchfork, Gann fan, circle, triangle, brush, callout, price label, separate price and date range, icons/stickers, saved templates, cross-chart sync of drawings on different markets.
+- Drawings: regression trend and cross-chart sync of drawings on different markets. (The other tools once listed here were built on 30 November; pitchforks were left out at the owner's request.)
 
 ### Known limits of what is built
 

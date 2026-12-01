@@ -1,12 +1,12 @@
 'use client';
 
-import { LoaderCircle } from 'lucide-react';
 import { listingsFor, SOURCE_NAMES } from '@/lib/market/symbols';
 import type { DataStatus, ProviderId } from '@/lib/market/types';
 import { useMarket } from '@/store/markets';
 import { EMPTY_PANE, useRuntime } from '@/store/runtime';
 import { useReplay } from '@/store/replay';
 import { paneDocument, useWorkspace } from '@/store/workspace';
+import { CandleLoader } from './Splash';
 
 const STATUS: Record<DataStatus, { label: string; color: string; help: string }> = {
   connecting: { label: 'Connecting', color: 'bg-mute', help: 'Loading history' },
@@ -33,8 +33,9 @@ export function StatusBadge({ pane }: { pane: number }) {
     feed.source === 'deriv' ? 'no volume' : null,
   ].filter(Boolean);
   return (
-    <span data-testid="data-status" title={feed.message ?? status.help} className="inline-flex items-center gap-1.5 text-[11px] text-mute">
-      <span aria-hidden className={`size-2 rounded-full ${status.color}`} />
+    <span data-testid="data-status" data-tip={feed.message ?? status.help}
+      className="pointer-events-auto inline-flex items-center gap-1.5 rounded bg-hover/80 px-1.5 py-0.5 text-xs text-mute">
+      <span aria-hidden className={`size-2 rounded-full ${status.color} ${feed.status === 'live' && !replaying ? 'live-dot' : ''}`} />
       {parts.join(' · ')}
     </span>
   );
@@ -47,8 +48,8 @@ export function StatusOverlay({ pane }: { pane: number }) {
 
   if (feed.status === 'connecting') {
     return (
-      <div role="status" className="pointer-events-none absolute inset-0 grid place-items-center text-mute">
-        <span className="flex items-center gap-2"><LoaderCircle size={16} className="animate-spin" /> Loading {market.ticker}</span>
+      <div role="status" className="anim-fade pointer-events-none absolute inset-0 grid place-items-center">
+        <CandleLoader label={`Loading ${market.ticker}`} />
       </div>
     );
   }

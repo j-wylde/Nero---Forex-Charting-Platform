@@ -27,6 +27,7 @@ const server = {
   calls: [] as Call[],
   logins: 0,
   refuse: false,
+  rejects: '',
   expired: false,
   first: at('2024-01-01'),
 };
@@ -71,7 +72,16 @@ function fakeFetch(input: string, init: RequestInit = {}) {
   if (server.expired) return Response.json({ errorCode: 'error.security.token-invalid' }, { status: 401 });
   if (url.pathname === '/api/v1/markets') {
     const epics = url.searchParams.get('epics')?.split(',');
-    return Response.json({ markets: epics ? MARKETS.filter((m) => epics.includes(m.epic)) : MARKETS });
+    if (!epics) return Response.json({ markets: MARKETS });
+    if (server.rejects && epics.includes(server.rejects)) {
+      return Response.json({ errorCode: 'error.not-found.epic' }, { status: 404 });
+    }
+    // Asked by epic, Capital.com answers with details, not flat rows.
+    return Response.json({
+      marketDetails: MARKETS.filter((m) => epics.includes(m.epic)).map(({ epic, instrumentName, instrumentType, ...snapshot }) => ({
+        instrument: { epic, name: instrumentName, type: instrumentType }, dealingRules: {}, snapshot,
+      })),
+    });
   }
   const epic = url.pathname.split('/').pop()!;
   if (epic === 'NOPE') return Response.json({ errorCode: 'error.not-found.epic' }, { status: 404 });
@@ -89,7 +99,7 @@ let clients: ServerSocket[] = [];
 let received: any[] = [];
 
 beforeEach(async () => {
-  Object.assign(server, { calls: [], logins: 0, refuse: false, expired: false, first: at('2024-01-01') });
+  Object.assign(server, { calls: [], logins: 0, refuse: false, expired: false, rejects: '', first: at('2024-01-01') });
   clients = [];
   received = [];
   sockets = new WebSocketServer({ port: 0, host: '127.0.0.1' });
@@ -219,6 +229,12 @@ describe('quotes and market lists', () => {
     expect(quotes.map((q) => [q.symbol, q.price])).toEqual([['CAPITAL:EURUSD', 1.1], ['CAPITAL:XAUUSD', 2600], ['CAPITAL:MSFT', null]]);
     expect(quotes[1]).toMatchObject({ ask: 2600.5, changePercent: -0.11, source: 'capital' });
     expect(server.calls.filter((c) => c.url.pathname === '/api/v1/markets')).toHaveLength(1);
+  });
+  it('keeps pricing the other markets when one code is refused', async () => {
+    server.rejects = 'MSFT';
+    const quotes = await getQuotes(['CAPITAL:EURUSD', 'CAPITAL:XAUUSD', 'CAPITAL:MSFT', 'CAPITAL:TSLA']);
+    expect(quotes.map((q) => q.price)).toEqual([1.1, 2600, null, 250]);
+    expect(quotes[2].error).toBe('Not offered by Capital.com');
   });
   it('finds everything Capital.com lists, keeping familiar names for built-in markets', async () => {
     const gold = await searchMarkets({ query: 'gold', category: 'all', source: 'capital', limit: 20 });

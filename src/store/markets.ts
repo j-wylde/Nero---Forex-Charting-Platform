@@ -5,6 +5,7 @@ import { fetchMarkets } from '@/lib/feed/api';
 import {
   findSymbol, learntMarkets, marketsVersion, registerMarkets, subscribeMarkets, type MarketSymbol,
 } from '@/lib/market/symbols';
+import { onlySymbols } from '@/lib/watchlist';
 import { safeStorage } from './storage';
 import { useWorkspace, type WorkspaceState } from './workspace';
 
@@ -53,7 +54,7 @@ export function useMarket(id: string): MarketSymbol {
 const savedSymbols = (s: WorkspaceState) => [
   s.chart.symbol,
   ...s.multi.panes.map((p) => p.symbol),
-  ...s.watchlists.flatMap((w) => w.symbols),
+  ...s.watchlists.flatMap((w) => onlySymbols(w.symbols)),
   ...s.alerts.map((a) => a.symbol),
   ...s.journal.map((e) => e.symbol),
 ];

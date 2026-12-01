@@ -40,6 +40,11 @@ export interface MarketDataProvider {
   liveMode(): LiveMode;
   fetchBars(params: FetchBarsParams): Promise<FetchBarsResult>;
   fetchQuotes(symbols: ProviderSymbol[]): Promise<Quote[]>;
+  /**
+   * The oldest bars on offer are where the broker's history window starts, not
+   * where the market began, so a period cut off there is not shown.
+   */
+  windowedHistory?: boolean;
   /** Seconds that move a live price into the right trading day (see CandleResponse). */
   sessionShift?: number;
   /** Only providers relayed through the server implement this. */

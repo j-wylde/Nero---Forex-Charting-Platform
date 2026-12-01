@@ -5,6 +5,7 @@ import { tickerOf } from '@/lib/market/symbols';
 import { paneDocument, useWorkspace } from '@/store/workspace';
 import { useMediaQuery } from '@/components/ui/useMediaQuery';
 import { ChartPane } from './ChartPane';
+import { FavoriteToolbar } from './FavoriteToolbar';
 import { RangeBar } from './RangeBar';
 import { ReplayBar } from './ReplayBar';
 
@@ -37,18 +38,21 @@ export function ChartArea() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-panel">
       {narrow && grid.count > 1 && <PaneTabs count={grid.count} />}
-      <div
-        className="grid min-h-0 flex-1 gap-0.5 bg-base"
-        style={{
-          gridTemplateColumns: `repeat(${single ? 1 : grid.columns}, minmax(0, 1fr))`,
-          gridTemplateRows: `repeat(${single ? 1 : grid.rows}, minmax(0, 1fr))`,
-        }}
-      >
-        {shown.map((index) => (
-          <div key={index} className="grid min-h-0 min-w-0" style={!single && grid.tallFirst && index === 0 ? { gridRow: 'span 2' } : undefined}>
-            <ChartPane index={index} />
-          </div>
-        ))}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          className="grid min-h-0 flex-1 gap-0.5 bg-base"
+          style={{
+            gridTemplateColumns: `repeat(${single ? 1 : grid.columns}, minmax(0, 1fr))`,
+            gridTemplateRows: `repeat(${single ? 1 : grid.rows}, minmax(0, 1fr))`,
+          }}
+        >
+          {shown.map((index) => (
+            <div key={index} className="grid min-h-0 min-w-0" style={!single && grid.tallFirst && index === 0 ? { gridRow: 'span 2' } : undefined}>
+              <ChartPane index={index} />
+            </div>
+          ))}
+        </div>
+        <FavoriteToolbar />
       </div>
       <ReplayBar />
       <RangeBar />

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as calendarRoute } from '@/app/api/market/calendar/route';
 import { candleOptions, chartColors, chartTone, sanitizeCandles, sanitizeCanvas } from '@/chart/appearance';
 import { CHART_THEMES } from '@/chart/theme';
-import { priceAlertLevels, type Alert } from '@/lib/alerts/model';
+import { priceAlertMarks, type Alert } from '@/lib/alerts/model';
 import { currenciesFor, parseCalendarFeed } from '@/lib/calendar/feed';
 import { rangeStart } from '@/lib/market/ranges';
 import { getCalendar, resetCalendar } from '@/lib/market/server/calendar';
@@ -113,9 +113,9 @@ describe('alert lines', () => {
   const alert = (patch: Partial<Alert>) =>
     ({ symbol: 'DERIV:EURUSD', status: 'active', expiresAt: null, condition: { kind: 'price', op: 'cross', value: 1.1 }, ...patch }) as Alert;
   it('shows only price alerts still being watched on that symbol', () => {
-    expect(priceAlertLevels([
-      alert({}), alert({ symbol: 'CAPITAL:EURUSD' }), alert({ status: 'paused' }), alert({ expiresAt: 5 }),
+    expect(priceAlertMarks([
+      alert({ id: 'shown' }), alert({ symbol: 'CAPITAL:EURUSD' }), alert({ status: 'paused' }), alert({ expiresAt: 5 }),
       alert({ condition: { kind: 'percent', percent: 1, bars: 1 } as never }),
-    ], 'DERIV:EURUSD', 10)).toEqual([1.1]);
+    ], 'DERIV:EURUSD', 10)).toEqual([{ id: 'shown', price: 1.1 }]);
   });
 });

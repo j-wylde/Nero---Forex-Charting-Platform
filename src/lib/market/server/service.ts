@@ -88,8 +88,12 @@ async function loadFrom(
   if (!picked.exact && candles.length) {
     const source = candles;
     candles = aggregateCandles(source, timeframe);
-    // The oldest bucket may be missing earlier parts; leave it for the next page.
-    if (hasMore && candles.length > 1) candles = candles.slice(1);
+    // The oldest bucket may be missing earlier parts. With more history to come
+    // it is left for the next page; where a broker's window simply starts
+    // part-way through it, it is never shown.
+    const cutOff = provider.windowedHistory && source[0].time > candles[0].time;
+    if (candles.length > 1 && (hasMore || cutOff)) candles = candles.slice(1);
+    else if (cutOff && before) candles = [];
     if (!before) {
       const newest = candles[candles.length - 1].time;
       forming = source.filter((c) => bucketStart(c.time, timeframe) === newest);

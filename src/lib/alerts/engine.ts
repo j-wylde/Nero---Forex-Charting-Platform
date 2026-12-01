@@ -5,7 +5,10 @@ import { nextBarTime, timeframeSeconds, type Timeframe } from '@/lib/market/time
 import type { Candle } from '@/lib/market/types';
 import type { Alert, CompareOp } from './model';
 
-export const supportsDrawingAlert = (type: DrawingType) => type === 'trend' || type === 'ray' || type === 'extended' || type === 'hline';
+const ALERT_LINES: ReadonlySet<DrawingType> = new Set(['trend', 'ray', 'info', 'extended', 'angle', 'hline', 'hray', 'cross']);
+
+/** Whether an alert can watch price against this kind of drawing. */
+export const supportsDrawingAlert = (type: DrawingType) => ALERT_LINES.has(type);
 
 export interface AlertInput {
   candles: Candle[];
@@ -38,7 +41,9 @@ export interface Evaluation {
  */
 export function lineValueAt(drawing: Drawing, candles: Candle[], tf: Timeframe, index: number): number {
   const [a, b] = drawing.points;
-  if (drawing.type === 'hline') return a.price;
+  // A cross line is watched along its horizontal arm.
+  if (drawing.type === 'hline' || drawing.type === 'cross') return a.price;
+  if (drawing.type === 'hray') return index >= timeToIndex(candles, a.time, timeframeSeconds(tf)) ? a.price : NaN;
   if (!b) return NaN;
   const step = timeframeSeconds(tf);
   let from = { i: timeToIndex(candles, a.time, step), price: a.price };
@@ -47,7 +52,11 @@ export function lineValueAt(drawing: Drawing, candles: Candle[], tf: Timeframe, 
   // A ray continues beyond its second point, in the direction it was drawn.
   if (drawing.type === 'ray' && (to.i > from.i ? index < from.i : index > from.i)) return NaN;
   if (to.i < from.i) [from, to] = [to, from];
-  if (drawing.type === 'trend' && (index < from.i || index > to.i)) return NaN;
+  // The others end at their points unless they were set to carry on past one.
+  if (drawing.type !== 'ray' && drawing.type !== 'extended') {
+    if (index < from.i && !drawing.options?.extendLeft) return NaN;
+    if (index > to.i && !drawing.options?.extendRight) return NaN;
+  }
   return from.price + ((to.price - from.price) * (index - from.i)) / (to.i - from.i);
 }
 

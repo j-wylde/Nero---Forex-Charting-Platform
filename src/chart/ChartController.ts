@@ -1,12 +1,12 @@
 import {
   AreaSeries, BarSeries, BaselineSeries, CandlestickSeries, createChart, createTextWatermark,
-  CrosshairMode, HistogramSeries, LineSeries, LineStyle, PriceScaleMode,
+  CrosshairMode, HistogramSeries, LastPriceAnimationMode, LineSeries, LineStyle, PriceScaleMode,
   type IChartApi, type IPriceLine, type ISeriesApi, type Logical, type MouseEventParams,
   type SeriesType, type Time, type UTCTimestamp,
 } from 'lightweight-charts';
 import { heikinAshiBar, isSynthetic, transformCandles, type ChartType } from '@/lib/charttypes/transforms';
 import { timeToIndex } from '@/lib/drawings/geometry';
-import type { Drawing, DrawingType, ToolStyles } from '@/lib/drawings/model';
+import type { CursorMode, Drawing } from '@/lib/drawings/model';
 import { periodKey } from '@/lib/indicators/priceAction';
 import { getIndicator, sanitizeParams } from '@/lib/indicators/registry';
 import type { IndicatorDef, IndicatorInstance, IndicatorOutput, PlotDef } from '@/lib/indicators/types';
@@ -14,7 +14,8 @@ import { nextBarTime, requireTimeframe, timeframeSeconds, type Timeframe } from 
 import type { Candle } from '@/lib/market/types';
 import { barsThrough, type ScriptRender, type ShapeOutput } from '@/lib/script/output';
 import { KagiView, PointFigureView } from './customSeries';
-import { DrawingLayer } from './DrawingLayer';
+import { AlertLines } from './AlertLines';
+import { DrawingLayer, type ContextRequest, type DrawingState } from './DrawingLayer';
 import { formatCountdown, formatTick, formatTime } from './format';
 import { CanvasLayer } from './primitives';
 import { candleOptions, chartColors, type CandleStyle, type CanvasStyle, type Tone } from './appearance';
@@ -38,7 +39,9 @@ export interface ChartConfig {
   countdown: boolean;
   bidAsk: boolean;
   boxSize: number;
-  cursor: 'cross' | 'arrow';
+  cursor: CursorMode;
+  /** Momentum scrolling and the pulse on a live line. */
+  animations: boolean;
   /** Price size of a pip; 0 where pips do not apply. */
   pip: number;
 }
@@ -56,10 +59,15 @@ export interface ChartEvents {
   onSelect(id: string | null): void;
   onToolDone(): void;
   onEditDrawing(id: string): void;
+  onContextMenu(request: ContextRequest): void;
+  onZoomDone(): void;
   /** The pointer moved to a bar time, or left the chart. */
   onCrosshair(time: number | null): void;
   /** A bar was clicked, used to pick a replay start. */
   onClickBar(time: number): void;
+  /** An alert line was dragged to a new price. */
+  onMoveAlert(id: string, price: number): void;
+  onEditAlert(id: string): void;
 }
 
 export interface PricePoint {
@@ -98,12 +106,11 @@ export class ChartController {
   private active: ActiveIndicator[] = [];
   private quoteLines: { bid: IPriceLine; ask: IPriceLine } | null = null;
   private quote: { bid: number | null; ask: number | null } = { bid: null, ask: null };
-  private alertLevels: number[] = [];
-  private alertLines: IPriceLine[] = [];
   private hoverIndex: number | null = null;
   private renderedCount = 0;
   private live = false;
-  private drawingTool: DrawingType | null = null;
+  /** A drawing or zoom tool is in use, which shows the crosshair with any pointer. */
+  private aiming = false;
   private scripts: ScriptRender[] = [];
   private scriptSeries: Array<Array<ISeriesApi<SeriesType>>> = [];
   /** True while the pointer is over this chart and others mirror it. */
@@ -111,6 +118,9 @@ export class ChartController {
   private throttle: ReturnType<typeof setTimeout> | null = null;
   private clock: ReturnType<typeof setInterval>;
   readonly drawings: DrawingLayer;
+  readonly alerts: AlertLines;
+  /** The line held under a control such as the "+" button. */
+  private guide: IPriceLine | null = null;
 
   constructor(
     private container: HTMLElement,
@@ -130,11 +140,27 @@ export class ChartController {
       precision: () => this.config.precision,
       pip: () => this.config.pip,
       cursor: () => this.config.cursor,
+      formatTime: (time) => formatTime(time, this.config.timezone, this.daily, this.tf.unit === 's'),
+      onContextMenu: (request) => events.onContextMenu(request),
+      onZoomDone: () => events.onZoomDone(),
       onEdit: (id) => events.onEditDrawing(id),
       refresh: () => this.overlay?.refresh(),
       onChange: (d) => events.onDrawings(d),
       onSelect: (id) => events.onSelect(id),
       onToolDone: () => events.onToolDone(),
+      held: () => this.alerts.dragging,
+      claimed: (x, y, pointerType) => this.alerts.covers(x, y, pointerType),
+    });
+    // Listens after the drawings, so a drawing under the pointer wins over an alert line.
+    this.alerts = new AlertLines(container, {
+      chart: () => this.chart,
+      series: () => this.main,
+      precision: () => this.config.precision,
+      color: () => this.colors.accent,
+      free: () => !this.drawings.engaged,
+      hold: (held) => this.drawings.holdChart(held),
+      onMove: (id, price) => events.onMoveAlert(id, price),
+      onEdit: (id) => events.onEditAlert(id),
     });
     this.chart.subscribeCrosshairMove(this.handleCrosshair);
     this.chart.subscribeClick((param) => {
@@ -152,6 +178,7 @@ export class ChartController {
   destroy() {
     clearInterval(this.clock);
     if (this.throttle) clearTimeout(this.throttle);
+    this.alerts.destroy();
     this.drawings.destroy();
     this.chart.remove();
   }
@@ -164,6 +191,7 @@ export class ChartController {
     this.applyOptions();
     const structural: Array<keyof ChartConfig> = [
       'chartType', 'theme', 'candles', 'canvas', 'precision', 'boxSize', 'watermark', 'symbolLabel', 'forexDay', 'timeframe',
+      'animations',
     ];
     if (structural.some((key) => prev[key] !== next[key])) {
       const sameBars = prev.chartType === next.chartType && prev.boxSize === next.boxSize;
@@ -226,13 +254,6 @@ export class ChartController {
     this.syncQuoteLines();
   }
 
-  /** Horizontal markers for the price alerts waiting on this symbol. */
-  setAlertLevels(levels: number[]) {
-    if (levels.join() === this.alertLevels.join()) return;
-    this.alertLevels = levels;
-    this.syncAlertLines();
-  }
-
   /** The price at a screen height of the main pane, rounded to the market's precision. */
   priceAt(clientY: number): PricePoint | null {
     if (!this.main || !this.display.length) return null;
@@ -249,9 +270,28 @@ export class ChartController {
     };
   }
 
-  /** Keeps the crosshair in place while the pointer rests on a control over the chart. */
+  /**
+   * Keeps the price under the pointer marked while it rests on a control over
+   * the chart. The line is drawn separately, so it shows with either pointer.
+   */
   holdCrosshair(point: PricePoint) {
-    if (this.main) this.chart.setCrosshairPosition(point.price, ts(point.time), this.main);
+    if (!this.main) return;
+    this.chart.setCrosshairPosition(point.price, ts(point.time), this.main);
+    const color = this.config.canvas?.crosshair ?? '#758696';
+    const options = { price: point.price, color, axisLabelColor: this.config.canvas?.crosshair ?? '#4c525e' };
+    if (this.guide) this.guide.applyOptions(options);
+    else {
+      this.guide = this.main.createPriceLine({
+        ...options, lineWidth: 1, lineStyle: LineStyle.LargeDashed, axisLabelVisible: true,
+      });
+    }
+  }
+
+  releaseCrosshair() {
+    if (!this.guide) return;
+    this.main?.removePriceLine(this.guide);
+    this.guide = null;
+    this.chart.clearCrosshairPosition();
   }
 
   setLive(live: boolean) {
@@ -390,7 +430,12 @@ export class ChartController {
 
   /** The arrow pointer hides the crosshair, except while placing a drawing. */
   private get crosshairVisible() {
-    return this.config.cursor === 'cross' || this.drawingTool !== null;
+    return this.config.cursor === 'cross' || this.aiming;
+  }
+
+  /** Chart movement is smoothed unless switched off here or on the device. */
+  private get motion() {
+    return this.config.animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
   private applyOptions() {
@@ -400,9 +445,10 @@ export class ChartController {
     const hairs = { color: canvas?.crosshair ?? '#758696', labelBackgroundColor: canvas?.crosshair ?? '#4c525e' };
     const daily = this.daily;
     const seconds = this.tf.unit === 's';
+    const animate = this.motion;
     this.chart.applyOptions({
       layout: {
-        background: { color: c.background }, textColor: c.text, fontSize: 11,
+        background: { color: c.background }, textColor: c.text, fontSize: 12,
         fontFamily: '"IBM Plex Sans Variable", system-ui, sans-serif',
         attributionLogo: true,
         panes: { separatorColor: c.border, separatorHoverColor: withAlpha(c.accent, 0.25) },
@@ -417,6 +463,8 @@ export class ChartController {
         horzLine: { ...hairs, visible: this.crosshairVisible, labelVisible: this.crosshairVisible },
       },
       rightPriceScale: { borderColor: c.border },
+      // Momentum after a drag; touch screens expect it either way.
+      kineticScroll: { mouse: animate, touch: true },
       timeScale: {
         borderColor: c.border, timeVisible: !daily, secondsVisible: seconds, rightOffset: 8, minBarSpacing: 0.15,
         tickMarkFormatter: (time: Time, kind: number) => formatTick(time as number, kind, timezone, daily),
@@ -439,7 +487,7 @@ export class ChartController {
     this.active = [];
     if (this.main) this.chart.removeSeries(this.main);
     this.quoteLines = null;
-    this.alertLines = [];
+    this.guide = null;
 
     this.main = this.createMain();
     this.overlay = new CanvasLayer((ctx, width, height) => {
@@ -448,12 +496,15 @@ export class ChartController {
         if (script.overlay) this.paintShapes(ctx, script, this.main!);
       }
       this.drawings.paint(ctx, width, height);
+      // Reported after the paint, so listeners may safely update the page.
+      queueMicrotask(() => this.alerts.report());
     });
+    this.overlay.labels = { price: this.drawings.priceLabels, time: this.drawings.timeLabels };
     this.main.attachPrimitive(this.overlay);
     this.createScripts(this.createIndicators());
     this.setAllData();
     this.fillScripts();
-    this.syncAlertLines();
+    this.alerts.attach();
     if (this.config.watermark) {
       this.watermark = createTextWatermark(this.chart.panes()[0], {
         lines: [{ text: this.config.symbolLabel, color: withAlpha(this.colors.muted, 0.14), fontSize: 52, fontStyle: 'bold' }],
@@ -467,16 +518,18 @@ export class ChartController {
     const { precision, chartType, candles } = this.config;
     const line = candles?.line ?? c.accent;
     const base = { priceFormat: { type: 'price' as const, precision, minMove: 1 / 10 ** precision } };
+    // A pulse on the newest point of a line, while prices are coming in.
+    const pulse = { lastPriceAnimation: this.motion ? LastPriceAnimationMode.OnDataUpdate : LastPriceAnimationMode.Disabled };
     switch (chartType) {
       case 'bars':
         return this.chart.addSeries(BarSeries, { ...base, upColor: c.up, downColor: c.down, thinBars: false });
       case 'line':
-        return this.chart.addSeries(LineSeries, { ...base, color: line, lineWidth: 2 });
+        return this.chart.addSeries(LineSeries, { ...base, ...pulse, color: line, lineWidth: 2 });
       case 'area':
-        return this.chart.addSeries(AreaSeries, { ...base, lineColor: line, lineWidth: 2, topColor: withAlpha(line, 0.32), bottomColor: withAlpha(line, 0.02) });
+        return this.chart.addSeries(AreaSeries, { ...base, ...pulse, lineColor: line, lineWidth: 2, topColor: withAlpha(line, 0.32), bottomColor: withAlpha(line, 0.02) });
       case 'baseline':
         return this.chart.addSeries(BaselineSeries, {
-          ...base, topLineColor: c.up, bottomLineColor: c.down,
+          ...base, ...pulse, topLineColor: c.up, bottomLineColor: c.down,
           topFillColor1: withAlpha(c.up, 0.28), topFillColor2: withAlpha(c.up, 0.03),
           bottomFillColor1: withAlpha(c.down, 0.03), bottomFillColor2: withAlpha(c.down, 0.28),
         });
@@ -873,15 +926,6 @@ export class ChartController {
     }
   }
 
-  private syncAlertLines() {
-    const series = this.main;
-    if (!series) return;
-    for (const line of this.alertLines) series.removePriceLine(line);
-    this.alertLines = this.alertLevels.map((price) => series.createPriceLine({
-      price, title: 'Alert', color: this.colors.accent, lineWidth: 1, lineStyle: LineStyle.LargeDashed, axisLabelVisible: true,
-    }));
-  }
-
   private updateCountdown() {
     if (!this.overlay || !this.main) return;
     const last = this.display[this.display.length - 1];
@@ -953,11 +997,19 @@ export class ChartController {
     }, ms);
   }
 
-  setDrawingState(drawings: Drawing[], selected: string | null, tool: DrawingType | null, magnet: boolean, styles: ToolStyles) {
-    const toolChanged = tool !== this.drawingTool;
-    this.drawingTool = tool;
-    if (toolChanged && this.config.cursor === 'arrow') this.applyOptions();
-    this.drawings.set(drawings, selected, tool, magnet, styles);
+  setDrawingState(state: DrawingState) {
+    const aiming = state.tool !== null || state.zooming;
+    const changed = aiming !== this.aiming;
+    this.aiming = aiming;
+    if (changed && this.config.cursor !== 'cross') this.applyOptions();
+    this.drawings.set(state);
+  }
+
+  /** Zooms in or out about the newest side of the view. */
+  zoomBy(factor: number) {
+    const range = this.chart.timeScale().getVisibleLogicalRange();
+    if (!range) return;
+    const span = Math.max(5, (range.to - range.from) * factor);
+    this.chart.timeScale().setVisibleLogicalRange({ from: range.to - span, to: range.to });
   }
 }
-

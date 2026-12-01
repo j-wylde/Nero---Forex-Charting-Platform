@@ -176,13 +176,23 @@ export function startFixtureServer(port) {
       return response.end('{}');
     }
     if (url.pathname === '/api/v1/markets') {
-      const wanted = url.searchParams.get('epics')?.split(',') ?? CAPITAL_EPICS;
-      return json({ markets: wanted.filter((epic) => CAPITAL_EPICS.includes(epic)).map((epic) => {
+      const epics = url.searchParams.get('epics')?.split(',');
+      const quote = (epic) => {
         const base = baseOf(epic);
         const bid = price(now, base);
         const change = bid - price(now - 86400, base);
-        return { epic, instrumentName: epic, instrumentType: 'CURRENCIES', tickSize: base > 50 ? 0.01 : 0.00001, bid, offer: bid + base * 0.0001, netChange: change, percentageChange: (change / bid) * 100 };
-      }) });
+        return { bid, offer: bid + base * 0.0001, netChange: change, percentageChange: (change / bid) * 100 };
+      };
+      const tick = (epic) => (baseOf(epic) > 50 ? 0.01 : 0.00001);
+      // As Capital.com does: details by epic, flat rows for the full list.
+      if (epics) {
+        return json({ marketDetails: epics.filter((epic) => CAPITAL_EPICS.includes(epic)).map((epic) => ({
+          instrument: { epic, name: epic, type: 'CURRENCIES' }, dealingRules: {}, snapshot: quote(epic),
+        })) });
+      }
+      return json({ markets: CAPITAL_EPICS.map((epic) => (
+        { epic, instrumentName: epic, instrumentType: 'CURRENCIES', tickSize: tick(epic), ...quote(epic) }
+      )) });
     }
     const prices = /^\/api\/v1\/prices\/([A-Za-z0-9_.-]+)$/.exec(url.pathname);
     if (prices) {

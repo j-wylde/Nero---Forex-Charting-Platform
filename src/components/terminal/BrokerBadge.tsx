@@ -8,6 +8,12 @@ export const BROKER_DOT: Record<ProviderId, string> = {
   capital: 'bg-sky-500',
 };
 
+export const BROKER_TEXT: Record<ProviderId, string> = {
+  binance: 'text-amber-500',
+  deriv: 'text-rose-500',
+  capital: 'text-sky-500',
+};
+
 export function BrokerBadge({ source }: { source: ProviderId }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded border border-line px-1.5 py-px text-[11px] font-medium whitespace-nowrap text-ink">

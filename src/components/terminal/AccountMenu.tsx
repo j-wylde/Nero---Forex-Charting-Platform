@@ -23,7 +23,7 @@ export function AccountMenu() {
     <Menu width={270}
       trigger={(open, toggle) => (
         <IconButton label="Account" active={open} onClick={toggle}>
-          <CircleUserRound size={18} />
+          <CircleUserRound size={24} strokeWidth={1.5} />
           {sync?.status === 'error' && <span className="size-1.5 rounded-full bg-down" />}
         </IconButton>
       )}>

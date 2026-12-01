@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarSearch, ChevronsRight, Maximize } from 'lucide-react';
+import { CalendarSearch, ChevronsRight, Keyboard, Maximize, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { TIMEZONES } from '@/chart/format';
 import { RANGES } from '@/lib/market/ranges';
@@ -35,8 +35,8 @@ function Clock({ onTick }: { onTick: () => void }) {
   return (
     <Menu width={190}
       trigger={(open, toggle) => (
-        <IconButton label="Time zone" active={open} onClick={toggle}>
-          <span className="px-1 text-xs whitespace-nowrap">
+        <IconButton label="Time zone" tipSide="top" active={open} onClick={toggle}>
+          <span className="px-1 text-[13px] whitespace-nowrap">
             <span className="hidden sm:inline">{time} </span>({offsetLabel(zone, now)})
           </span>
         </IconButton>
@@ -61,7 +61,7 @@ function GoToDate() {
   return (
     <Menu width={230}
       trigger={(open, toggle) => (
-        <IconButton label="Go to date" active={open} onClick={toggle}><CalendarSearch size={16} /></IconButton>
+        <IconButton label="Go to date" tipSide="top" active={open} onClick={toggle}><CalendarSearch size={20} strokeWidth={1.5} /></IconButton>
       )}>
       {(close) => (
         <form className="space-y-2 px-3 py-2"
@@ -97,26 +97,31 @@ export function RangeBar() {
     w.setTimeframe(timeframe);
     useRuntime.getState().setPane(w.multi.active, { goal: { kind: 'range', id, timeframe } });
   };
-  const text = (value: string) => <span className="px-0.5 text-xs">{value}</span>;
+  const text = (value: string) => <span className="px-0.5 text-[13px]">{value}</span>;
 
   return (
     // Kept outside the canvas so nothing covers prices or the library's attribution mark.
-    <div className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-t border-line px-1.5">
+    <div className="flex h-11 shrink-0 items-center gap-0.5 overflow-x-auto border-t border-line px-2 pointer-coarse:h-12">
       <div role="group" aria-label="Date range" className="flex shrink-0 items-center">
         {RANGES.map((r) => (
-          <IconButton key={r.id} label={`Show ${r.label.toLowerCase()}`} onClick={() => choose(r.id, r.timeframe)}>{text(r.id)}</IconButton>
+          <IconButton key={r.id} label={`Show ${r.label.toLowerCase()}`} tipSide="top" onClick={() => choose(r.id, r.timeframe)}>{text(r.id)}</IconButton>
         ))}
       </div>
       <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-line" />
       <GoToDate />
-      <IconButton label="Latest bars (Alt+A)" onClick={() => activePane().controller?.showRecent()}><ChevronsRight size={16} /></IconButton>
-      <IconButton label="Fit all loaded data" onClick={() => activePane().controller?.fit()}><Maximize size={14} /></IconButton>
+      <IconButton label="Latest bars (Alt+A)" tipSide="top" onClick={() => activePane().controller?.showRecent()}><ChevronsRight size={20} strokeWidth={1.5} /></IconButton>
+      <IconButton label="Fit all loaded data" tipSide="top" onClick={() => activePane().controller?.fit()}><Maximize size={18} strokeWidth={1.5} /></IconButton>
+      <IconButton label="Zoom out" tipSide="top" onClick={() => activePane().controller?.zoomBy(1.4)}><ZoomOut size={19} strokeWidth={1.5} /></IconButton>
+      <IconButton label="Zoom in" tipSide="top" onClick={() => activePane().controller?.zoomBy(0.7)}><ZoomIn size={19} strokeWidth={1.5} /></IconButton>
       <span className="min-w-2 flex-1" />
+      <IconButton label="Keyboard shortcuts (Shift+/)" tipSide="top" className="hidden md:inline-flex" onClick={() => useRuntime.getState().open('shortcuts')}>
+        <Keyboard size={20} strokeWidth={1.5} />
+      </IconButton>
       <Clock onTick={watch} />
       <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-line" />
-      <IconButton label="Percentage scale" active={scale === 'percent'} onClick={() => setScale('percent')}>{text('%')}</IconButton>
-      <IconButton label="Logarithmic scale" active={scale === 'log'} onClick={() => setScale('log')}>{text('log')}</IconButton>
-      <IconButton label="Auto price scale" active={auto}
+      <IconButton label="Percentage scale" tipSide="top" active={scale === 'percent'} onClick={() => setScale('percent')}>{text('%')}</IconButton>
+      <IconButton label="Logarithmic scale" tipSide="top" active={scale === 'log'} onClick={() => setScale('log')}>{text('log')}</IconButton>
+      <IconButton label="Auto price scale" tipSide="top" active={auto}
         onClick={() => { activePane().controller?.setAutoScale(!auto); setAuto(!auto); }}>
         {text('auto')}
       </IconButton>

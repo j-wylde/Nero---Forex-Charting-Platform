@@ -249,6 +249,19 @@ else {
       const missing = used.filter((code) => !offered.has(code));
       return `${markets.length} markets listed; ${used.length - missing.length} of ${used.length} built-in codes offered${missing.length ? `; not offered: ${missing.join(', ')}` : ''}`;
     });
+    await check('watchlist quotes', async () => {
+      // The same request the watchlist makes.
+      const epics = ['EURUSD', 'GOLD', 'OIL_CRUDE'];
+      const body = await read(`/api/v1/markets?epics=${epics.join(',')}`);
+      const priced = [
+        ...(body.marketDetails ?? []).map((m) => ({ epic: m.instrument?.epic, ...m.snapshot })),
+        ...(body.markets ?? []),
+      ].filter((m) => Number.isFinite(m.bid));
+      if (priced.length !== epics.length) {
+        throw new Error(`${priced.length} of ${epics.length} markets had a price (reply fields: ${Object.keys(body).join(', ') || 'none'})`);
+      }
+      return priced.map((m) => `${m.epic} ${m.bid} (${m.percentageChange}%)`).join(', ');
+    });
     await check('live price stream', () => new Promise((resolve, reject) => {
       const socket = new WebSocket(tokens.stream);
       const finish = (error, text) => {

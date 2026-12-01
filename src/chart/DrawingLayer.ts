@@ -1,13 +1,23 @@
-import type { IChartApi, ISeriesApi, Logical, SeriesType } from 'lightweight-charts';
+import type { IChartApi, ISeriesApi, ISeriesPrimitiveAxisView, Logical, SeriesType } from 'lightweight-charts';
 import { indexToTime, timeToIndex, type Point } from '@/lib/drawings/geometry';
 import {
-  createDrawing, DRAWING_META, isPosition, moveHandle, toolDefaults,
-  type Anchor, type Drawing, type DrawingType, type ToolStyles,
+  appearance, createDrawing, DRAWING_META, isPosition, MAX_FREE_POINTS, moveHandle, toolDefaults,
+  type Anchor, type CursorMode, type Drawing, type DrawingType, type ToolStyles,
 } from '@/lib/drawings/model';
 import type { TextBox } from '@/lib/drawings/text';
 import type { Candle } from '@/lib/market/types';
 import { drawShape, handleCursor, handlePoints, hitFill, hitShape, type Projection } from './drawShapes';
+import { formatPrice } from './format';
 import type { ChartColors } from './theme';
+
+/** What a right click or long press was made on. */
+export interface ContextRequest {
+  clientX: number;
+  clientY: number;
+  drawingId: string | null;
+  price: number;
+  time: number;
+}
 
 export interface DrawingHost {
   chart(): IChartApi;
@@ -17,13 +27,35 @@ export interface DrawingHost {
   colors(): ChartColors;
   precision(): number;
   pip(): number;
-  cursor(): 'cross' | 'arrow';
+  cursor(): CursorMode;
+  formatTime(time: number): string;
   refresh(): void;
   onChange(drawings: Drawing[]): void;
   onSelect(id: string | null): void;
   onToolDone(): void;
   /** A drawing's settings were asked for, by double click or by placing text. */
   onEdit(id: string): void;
+  onContextMenu(request: ContextRequest): void;
+  /** A time range was dragged out with the zoom tool. */
+  onZoomDone(): void;
+  /** Something else is dragging on the chart, so it must stay still. */
+  held(): boolean;
+  /** Whether an alert line is at a position, which a zone behind it must yield to. */
+  claimed(x: number, y: number, pointerType: string): boolean;
+}
+
+export interface DrawingState {
+  drawings: Drawing[];
+  selected: string | null;
+  tool: DrawingType | null;
+  magnet: boolean;
+  styles: ToolStyles;
+  /** Keep the tool selected after it places a drawing. */
+  stay: boolean;
+  /** No drawing can be moved or erased. */
+  locked: boolean;
+  /** The next drag picks a time range to zoom into. */
+  zooming: boolean;
 }
 
 interface Drag {
@@ -33,19 +65,41 @@ interface Drag {
   draft: Drawing | null;
 }
 
+/** A measurement that is shown until the next click and never saved. */
+interface Ruler {
+  from: Anchor;
+  to: Anchor;
+  pressed: Point;
+  done: boolean;
+}
+
+const LONG_PRESS = 550;
+const ERASER = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 28 28" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"><path d="M11.5 22L5 15.5 16.5 4l7.5 7.5L13.5 22z"/></svg>',
+)}") 6 18, pointer`;
+
+const IDLE: DrawingState = {
+  drawings: [], selected: null, tool: null, magnet: false, styles: {}, stay: false, locked: false, zooming: false,
+};
+
 /** Pointer interaction and rendering for drawing objects on the price pane. */
 export class DrawingLayer {
-  private list: Drawing[] = [];
-  private selected: string | null = null;
-  private tool: DrawingType | null = null;
-  private magnet = false;
-  private styles: ToolStyles = {};
+  private state: DrawingState = IDLE;
   private hovered: string | null = null;
   private textBoxes = new Map<string, TextBox | null>();
   private pending: Anchor[] = [];
   private hover: Anchor | null = null;
   private pressed: Point | null = null;
   private drag: Drag | null = null;
+  /** Points of the brush stroke being drawn, and where the last one was on screen. */
+  private brush: { points: Anchor[]; last: Point } | null = null;
+  private ruler: Ruler | null = null;
+  private zoom: { from: number; to: number } | null = null;
+  private erasing = false;
+  private press: { timer: ReturnType<typeof setTimeout>; at: Point } | null = null;
+  private longPressed = 0;
+  private prices: ISeriesPrimitiveAxisView[] = [];
+  private times: ISeriesPrimitiveAxisView[] = [];
 
   constructor(
     private element: HTMLElement,
@@ -55,57 +109,173 @@ export class DrawingLayer {
     element.addEventListener('pointermove', this.move, true);
     element.addEventListener('pointerleave', this.leave);
     element.addEventListener('dblclick', this.doubleClick, true);
+    element.addEventListener('contextmenu', this.context);
     window.addEventListener('pointerup', this.up);
     window.addEventListener('pointercancel', this.cancel);
   }
 
   destroy() {
+    this.endPress();
     this.element.removeEventListener('pointerdown', this.down, true);
     this.element.removeEventListener('pointermove', this.move, true);
     this.element.removeEventListener('pointerleave', this.leave);
     this.element.removeEventListener('dblclick', this.doubleClick, true);
+    this.element.removeEventListener('contextmenu', this.context);
     window.removeEventListener('pointerup', this.up);
     window.removeEventListener('pointercancel', this.cancel);
   }
 
-  set(list: Drawing[], selected: string | null, tool: DrawingType | null, magnet: boolean, styles: ToolStyles) {
-    if (tool !== this.tool) {
+  set(next: DrawingState) {
+    if (next.tool !== this.state.tool || next.zooming !== this.state.zooming) {
       this.pending = [];
       this.hover = null;
+      this.brush = null;
+      this.ruler = null;
+      this.zoom = null;
     }
-    this.list = list;
-    this.selected = selected;
-    this.tool = tool;
-    this.magnet = magnet;
-    this.styles = styles;
+    this.state = { ...next };
+    this.buildLabels();
     // A selection update can arrive mid-drag; the chart must stay locked.
-    this.lockScroll(tool !== null || this.drag !== null);
-    this.setCursor();
+    this.lockScroll(this.busy || this.host.held());
+    if (!this.host.held()) this.setCursor();
     this.host.refresh();
   }
 
+  /** True while a tool is picked or a drawing is being hovered or dragged. */
+  get engaged() {
+    return this.busy || this.hovered !== null;
+  }
+
+  private get busy() {
+    return this.state.tool !== null || this.state.zooming || this.drag !== null || this.erasing ||
+      (this.ruler !== null && !this.ruler.done);
+  }
+
+  /** Price scale labels of horizontal lines and of the selected drawing. */
+  priceLabels = () => this.prices;
+  timeLabels = () => this.times;
+
+  /** Ends a path that is being placed. */
+  finish() {
+    if (this.state.tool && DRAWING_META[this.state.tool].mode === 'path' && this.pending.length >= 2) {
+      this.create(this.pending);
+    }
+  }
+
+  /** Stops or allows panning while another layer drags something. */
+  holdChart(held: boolean) {
+    this.lockScroll(held || this.busy);
+    if (!held) this.setCursor();
+  }
+
   setCursor(shape?: string) {
-    this.element.style.cursor = shape ?? (this.tool || this.host.cursor() === 'cross' ? 'crosshair' : 'default');
+    const { tool, zooming } = this.state;
+    const pointer = this.host.cursor();
+    this.element.style.cursor = shape ??
+      (tool || zooming || pointer === 'cross' ? 'crosshair' : pointer === 'eraser' ? ERASER : 'default');
   }
 
   paint(ctx: CanvasRenderingContext2D, width: number, height: number) {
     const view = this.projection(width, height);
     if (!view) return;
     const colors = this.host.colors();
-    for (const drawing of this.list) {
+    const { drawings, selected, tool, styles } = this.state;
+    for (const drawing of drawings) {
       if (drawing.hidden) continue;
       const shown = this.drag?.draft?.id === drawing.id ? this.drag.draft : drawing;
-      this.textBoxes.set(drawing.id, drawShape(ctx, shown, view, colors, drawing.id === this.selected, drawing.id === this.hovered));
+      this.textBoxes.set(drawing.id, drawShape(ctx, shown, view, colors, drawing.id === selected, drawing.id === this.hovered));
     }
-    if (this.tool && this.pending.length && this.hover) {
-      const needed = DRAWING_META[this.tool].clicks;
-      const points = [...this.pending, this.hover].slice(0, needed);
-      const preview =
-        points.length === needed || this.tool === 'channel'
-          ? createDrawing(this.tool, points, toolDefaults(this.tool, this.styles))
-          : null;
-      if (preview) drawShape(ctx, preview, view, colors, false);
+    if (tool && this.brush && this.brush.points.length > 1) {
+      drawShape(ctx, createDrawing(tool, this.brush.points, toolDefaults(tool, styles)), view, colors, false);
+    } else if (tool && this.pending.length && this.hover && DRAWING_META[tool].clicks > 1) {
+      const points = [...this.pending, this.hover];
+      drawShape(ctx, createDrawing(tool, points, toolDefaults(tool, styles)), view, colors, false);
     }
+    if (this.ruler) {
+      drawShape(ctx, createDrawing('measure', [this.ruler.from, this.ruler.to]), view, colors, false);
+    }
+    if (this.zoom) {
+      const left = Math.min(this.zoom.from, this.zoom.to);
+      const span = Math.abs(this.zoom.to - this.zoom.from);
+      ctx.save();
+      ctx.fillStyle = 'rgb(76 141 255 / 0.14)';
+      ctx.strokeStyle = '#4c8dff';
+      ctx.setLineDash([4, 3]);
+      ctx.fillRect(left, 0, span, view.height);
+      ctx.strokeRect(left, -1, span, view.height + 2);
+      ctx.restore();
+    }
+  }
+
+  private buildLabels() {
+    const prices: ISeriesPrimitiveAxisView[] = [];
+    const times: ISeriesPrimitiveAxisView[] = [];
+    for (const drawing of this.state.drawings) {
+      if (drawing.hidden) continue;
+      const { id, type } = drawing;
+      const selected = id === this.state.selected;
+      const flat = type === 'hline' || type === 'hray' || type === 'cross';
+      const upright = type === 'vline' || type === 'cross';
+      if (flat) prices.push(this.priceLabel(id, 0));
+      if (upright) times.push(this.timeLabel(id, 0));
+      // A stroke has too many points to label.
+      if (!selected || DRAWING_META[type].mode) continue;
+      drawing.points.forEach((point, i) => {
+        const before = drawing.points.slice(0, i);
+        if (!flat && type !== 'vline' && !before.some((p) => p.price === point.price)) prices.push(this.priceLabel(id, i));
+        if (!upright && type !== 'hline' && !before.some((p) => p.time === point.time)) times.push(this.timeLabel(id, i));
+      });
+    }
+    this.prices = prices;
+    this.times = times;
+  }
+
+  /** The drawing as shown right now, following a drag. */
+  private current(id: string): Drawing | undefined {
+    return this.drag?.draft?.id === id ? this.drag.draft : this.state.drawings.find((d) => d.id === id);
+  }
+
+  private labelColor(id: string, index: number): string {
+    const drawing = this.current(id);
+    if (!drawing) return this.host.colors().accent;
+    if (!isPosition(drawing.type)) return drawing.style.color;
+    const { targetColor, stopColor } = appearance(drawing).options;
+    return (index === 1 ? stopColor : index === 2 ? targetColor : undefined) ?? '#5b6270';
+  }
+
+  private priceLabel(id: string, index: number): ISeriesPrimitiveAxisView {
+    const y = () => {
+      const point = this.current(id)?.points[index];
+      return point ? (this.host.series()?.priceToCoordinate(point.price) ?? null) : null;
+    };
+    return {
+      coordinate: () => y() ?? -100,
+      text: () => formatPrice(this.current(id)?.points[index]?.price ?? NaN, this.host.precision()),
+      textColor: () => '#ffffff',
+      backColor: () => this.labelColor(id, index),
+      visible: () => y() !== null,
+    };
+  }
+
+  private timeLabel(id: string, index: number): ISeriesPrimitiveAxisView {
+    const x = () => {
+      const point = this.current(id)?.points[index];
+      const view = point && this.projection();
+      return point && view ? view.toPoint(point).x : null;
+    };
+    return {
+      coordinate: () => x() ?? -100,
+      text: () => {
+        const time = this.current(id)?.points[index]?.time;
+        return time === undefined ? '' : this.host.formatTime(time);
+      },
+      textColor: () => '#ffffff',
+      backColor: () => this.labelColor(id, index),
+      visible: () => {
+        const at = x();
+        return at !== null && at >= 0 && at <= this.host.chart().timeScale().width();
+      },
+    };
   }
 
   private projection(width?: number, height?: number): Projection | null {
@@ -142,21 +312,33 @@ export class DrawingLayer {
     return inside ? point : null;
   }
 
-  private anchor(point: Point): Anchor | null {
+  /**
+   * The time and price under a screen position. Clicks snap to a bar (and to its
+   * prices with the magnet); a brush stroke keeps the exact position.
+   */
+  private anchor(point: Point, exact = false): Anchor | null {
     const series = this.host.series();
     const candles = this.host.candles();
-    const logical = this.host.chart().timeScale().coordinateToLogical(point.x);
+    const scale = this.host.chart().timeScale();
+    const logical = scale.coordinateToLogical(point.x);
     let price = series?.coordinateToPrice(point.y) ?? null;
     if (!series || logical === null || price === null || !candles.length) return null;
-    const index = Math.round(logical);
-    const bar = candles[index];
-    if (this.magnet && bar) {
-      let best = 40;
-      for (const candidate of [bar.open, bar.high, bar.low, bar.close]) {
-        const y = series.priceToCoordinate(candidate);
-        if (y !== null && Math.abs(y - point.y) < best) {
-          best = Math.abs(y - point.y);
-          price = candidate as typeof price;
+    let index = Math.round(logical);
+    if (exact) {
+      // The library reports whole bars, so the fraction is measured from this one.
+      const here = scale.logicalToCoordinate(index as Logical);
+      const next = scale.logicalToCoordinate((index + 1) as Logical);
+      if (here !== null && next !== null && next !== here) index += (point.x - here) / (next - here);
+    } else {
+      const bar = candles[index];
+      if (this.state.magnet && bar) {
+        let best = 40;
+        for (const candidate of [bar.open, bar.high, bar.low, bar.close]) {
+          const y = series.priceToCoordinate(candidate);
+          if (y !== null && Math.abs(y - point.y) < best) {
+            best = Math.abs(y - point.y);
+            price = candidate as typeof price;
+          }
         }
       }
     }
@@ -171,8 +353,9 @@ export class DrawingLayer {
   private target(point: Point, pointerType: string): { drawing: Drawing; handle: number | null } | null {
     const view = this.projection();
     if (!view) return null;
-    const current = this.list.find((d) => d.id === this.selected && !d.hidden && !d.locked);
-    if (current) {
+    const { drawings, selected, locked } = this.state;
+    const current = drawings.find((d) => d.id === selected && !d.hidden && !d.locked);
+    if (current && !locked) {
       const radius = pointerType === 'touch' ? 18 : 8;
       // The closest handle wins, as they crowd together on a small shape.
       let handle = -1;
@@ -181,57 +364,127 @@ export class DrawingLayer {
         const distance = Math.hypot(h.x - point.x, h.y - point.y);
         if (distance <= best) [handle, best] = [i, distance];
       });
-      if (handle >= 0) return { drawing: current, handle };
+      if (handle >= 0) {
+        // The ends of a stroke move the whole of it.
+        return { drawing: current, handle: DRAWING_META[current.type].mode === 'free' ? null : handle };
+      }
     }
-    for (let i = this.list.length - 1; i >= 0; i -= 1) {
-      const d = this.list[i];
+    for (let i = drawings.length - 1; i >= 0; i -= 1) {
+      const d = drawings[i];
       if (!d.hidden && hitShape(d, view, point, this.textBoxes.get(d.id))) return { drawing: d, handle: null };
     }
-    for (let i = this.list.length - 1; i >= 0; i -= 1) {
-      const d = this.list[i];
+    for (let i = drawings.length - 1; i >= 0; i -= 1) {
+      const d = drawings[i];
       // A locked zone lets the chart be dragged through it.
-      if (!d.hidden && !d.locked && hitFill(d, view, point)) return { drawing: d, handle: null };
+      if (!d.hidden && !d.locked && !locked && hitFill(d, view, point) && !this.host.claimed(point.x, point.y, pointerType)) {
+        return { drawing: d, handle: null };
+      }
     }
     return null;
+  }
+
+  private select(id: string | null) {
+    if (id === this.state.selected) return;
+    this.state.selected = id;
+    this.buildLabels();
+    this.host.onSelect(id);
+    this.host.refresh();
   }
 
   private down = (event: PointerEvent) => {
     if (event.button !== 0) return;
     const point = this.locate(event);
     if (!point) return;
-    if (this.tool) {
+    const { tool, zooming } = this.state;
+    if (zooming) {
+      this.zoom = { from: point.x, to: point.x };
+      return;
+    }
+    if (tool) {
+      const mode = DRAWING_META[tool].mode;
       this.pressed = point;
-      this.place(point);
+      if (mode === 'free') {
+        const anchor = this.anchor(point, true);
+        if (anchor) this.brush = { points: [anchor], last: point };
+      } else if (mode === 'path') this.extendPath(point);
+      else this.place(point);
+      return;
+    }
+    if (this.ruler) {
+      // The second click fixes the far end; the one after clears the measurement.
+      if (this.ruler.done) this.ruler = null;
+      else this.ruler.done = true;
+      this.lockScroll(false);
+      this.host.refresh();
+      return;
+    }
+    if (event.shiftKey) {
+      const from = this.anchor(point);
+      if (!from) return;
+      this.select(null);
+      this.ruler = { from, to: from, pressed: point, done: false };
+      this.lockScroll(true);
+      this.host.refresh();
+      return;
+    }
+    if (this.host.cursor() === 'eraser') {
+      this.erasing = true;
+      this.lockScroll(true);
+      this.erase(point, event.pointerType);
       return;
     }
     const hit = this.target(point, event.pointerType);
-    if ((hit?.drawing.id ?? null) !== this.selected) {
-      this.selected = hit?.drawing.id ?? null;
-      this.host.onSelect(this.selected);
-      this.host.refresh();
-    }
-    if (hit && !hit.drawing.locked) {
+    this.select(hit?.drawing.id ?? null);
+    if (hit && !hit.drawing.locked && !this.state.locked) {
       this.drag = { original: hit.drawing, handle: hit.handle, start: point, draft: null };
       this.lockScroll(true);
     }
+    if (event.pointerType === 'touch') this.startPress(event, point);
   };
 
   private move = (event: PointerEvent) => {
     const point = this.locate(event);
+    if (this.press && (!point || Math.hypot(point.x - this.press.at.x, point.y - this.press.at.y) > 8)) this.endPress();
     if (!point) {
       if (!this.drag) this.leave();
       return;
     }
-    if (this.tool) {
+    if (this.zoom) {
+      this.zoom.to = point.x;
+      this.host.refresh();
+      return;
+    }
+    if (this.state.tool) {
+      if (this.brush) {
+        if (Math.hypot(point.x - this.brush.last.x, point.y - this.brush.last.y) < 3) return;
+        const anchor = this.anchor(point, true);
+        if (anchor) {
+          this.brush.points.push(anchor);
+          this.brush.last = point;
+          this.host.refresh();
+        }
+        return;
+      }
       this.hover = this.anchor(point);
       if (this.pending.length) this.host.refresh();
+      return;
+    }
+    if (this.ruler && !this.ruler.done) {
+      const to = this.anchor(point);
+      if (to) this.ruler.to = to;
+      this.host.refresh();
+      return;
+    }
+    if (this.host.cursor() === 'eraser' && !this.state.zooming) {
+      this.setCursor();
+      if (this.erasing) this.erase(point, event.pointerType);
       return;
     }
     if (!this.drag) {
       const hit = this.target(point, event.pointerType);
       const id = hit?.drawing.id ?? null;
       this.setCursor(
-        !hit || hit.drawing.locked ? undefined
+        !hit || hit.drawing.locked || this.state.locked ? (hit ? 'pointer' : undefined)
           : hit.handle === null ? 'move' : handleCursor(hit.drawing, hit.handle, this.projection()),
       );
       if (id !== this.hovered) {
@@ -260,13 +513,71 @@ export class DrawingLayer {
   };
 
   private doubleClick = (event: MouseEvent) => {
-    if (this.tool) return;
+    if (this.state.tool || this.host.cursor() === 'eraser') return;
     const point = this.locate(event);
     const hit = point && this.target(point, 'mouse');
     if (!hit) return;
     event.stopPropagation();
     this.host.onEdit(hit.drawing.id);
   };
+
+  private context = (event: MouseEvent) => {
+    const point = this.locate(event);
+    if (!point) return;
+    event.preventDefault();
+    // A long press already opened the menu; the browser's own event follows it.
+    if (Date.now() - this.longPressed < 900) return;
+    if (this.state.tool) {
+      // Right click ends a path, and otherwise puts the tool away.
+      if (this.pending.length >= 2 && DRAWING_META[this.state.tool].mode === 'path') this.finish();
+      else this.host.onToolDone();
+      return;
+    }
+    this.open(event.clientX, event.clientY, point);
+  };
+
+  private open(clientX: number, clientY: number, point: Point) {
+    const anchor = this.anchor(point);
+    if (!anchor) return;
+    const hit = this.target(point, 'mouse');
+    if (hit) this.select(hit.drawing.id);
+    const factor = 10 ** this.host.precision();
+    this.host.onContextMenu({
+      clientX, clientY,
+      drawingId: hit?.drawing.id ?? null,
+      price: Math.round(anchor.price * factor) / factor,
+      time: anchor.time,
+    });
+  }
+
+  private startPress(event: PointerEvent, at: Point) {
+    this.endPress();
+    const { clientX, clientY } = event;
+    this.press = {
+      at,
+      timer: setTimeout(() => {
+        this.press = null;
+        this.longPressed = Date.now();
+        this.drag = null;
+        this.lockScroll(false);
+        this.open(clientX, clientY, at);
+      }, LONG_PRESS),
+    };
+  }
+
+  private endPress() {
+    if (this.press) clearTimeout(this.press.timer);
+    this.press = null;
+  }
+
+  private erase(point: Point, pointerType: string) {
+    const hit = this.target(point, pointerType);
+    if (!hit || hit.drawing.locked || this.state.locked) return;
+    this.state.drawings = this.state.drawings.filter((d) => d.id !== hit.drawing.id);
+    this.buildLabels();
+    this.host.onChange(this.state.drawings);
+    this.host.refresh();
+  }
 
   /** Moves in screen space so the shape is preserved on log and percent scales. */
   private translate(drawing: Drawing, dx: number, dy: number): Drawing | null {
@@ -288,13 +599,48 @@ export class DrawingLayer {
   }
 
   private up = (event: PointerEvent) => {
-    if (this.tool) {
-      const point = this.locate(event);
-      // Press-drag-release places the second point in one gesture.
-      if (point && this.pressed && this.pending.length === 1 && Math.hypot(point.x - this.pressed.x, point.y - this.pressed.y) > 12) {
+    this.endPress();
+    if (this.zoom) {
+      const { from, to } = this.zoom;
+      this.zoom = null;
+      const scale = this.host.chart().timeScale();
+      const a = scale.coordinateToLogical(Math.min(from, to));
+      const b = scale.coordinateToLogical(Math.max(from, to));
+      if (Math.abs(to - from) > 8 && a !== null && b !== null && b - a >= 2) {
+        scale.setVisibleLogicalRange({ from: a, to: b });
+        this.state.zooming = false;
+        this.lockScroll(false);
+        this.host.onZoomDone();
+      }
+      this.host.refresh();
+      return;
+    }
+    if (this.erasing) {
+      this.erasing = false;
+      this.lockScroll(false);
+      return;
+    }
+    const point = this.locate(event);
+    const dragged = point && this.pressed && Math.hypot(point.x - this.pressed.x, point.y - this.pressed.y) > 12;
+    if (this.state.tool) {
+      if (this.brush) {
+        const { points } = this.brush;
+        this.brush = null;
+        if (points.length > 1) this.create(thin(points));
+        else this.host.refresh();
+      } else if (point && dragged && this.pending.length === 1 && !DRAWING_META[this.state.tool].mode) {
+        // Press-drag-release places the second point in one gesture.
         this.place(point);
       }
       this.pressed = null;
+      return;
+    }
+    if (this.ruler && !this.ruler.done) {
+      const { pressed } = this.ruler;
+      if (point && Math.hypot(point.x - pressed.x, point.y - pressed.y) > 12) {
+        this.ruler.done = true;
+        this.lockScroll(false);
+      }
       return;
     }
     if (!this.drag) return;
@@ -302,16 +648,20 @@ export class DrawingLayer {
     this.drag = null;
     this.lockScroll(false);
     if (draft) {
-      this.list = this.list.map((d) => (d.id === draft.id ? draft : d));
-      this.host.onChange(this.list);
+      this.state.drawings = this.state.drawings.map((d) => (d.id === draft.id ? draft : d));
+      this.buildLabels();
+      this.host.onChange(this.state.drawings);
     }
     this.host.refresh();
   };
 
   private cancel = () => {
-    if (!this.drag) return;
+    this.endPress();
+    this.erasing = false;
+    this.zoom = null;
+    this.brush = null;
     this.drag = null;
-    this.lockScroll(this.tool !== null);
+    this.lockScroll(this.busy);
     this.host.refresh();
   };
 
@@ -333,32 +683,67 @@ export class DrawingLayer {
     return { time: end, price: stop as number };
   }
 
-  private place(point: Point) {
+  /** Adds a corner to a path; clicking the last corner again ends it. */
+  private extendPath(point: Point) {
+    const view = this.projection();
+    const last = this.pending[this.pending.length - 1];
+    if (view && last) {
+      const at = view.toPoint(last);
+      if (Math.hypot(at.x - point.x, at.y - point.y) <= 8) return this.finish();
+    }
     const anchor = this.anchor(point);
-    if (!anchor || !this.tool) return;
+    if (!anchor) return;
     this.pending.push(anchor);
     this.hover = anchor;
-    if (this.pending.length < DRAWING_META[this.tool].clicks) {
+    if (this.pending.length >= MAX_FREE_POINTS) this.finish();
+    this.host.refresh();
+  }
+
+  private place(point: Point) {
+    const anchor = this.anchor(point);
+    const { tool } = this.state;
+    if (!anchor || !tool) return;
+    this.pending.push(anchor);
+    this.hover = anchor;
+    if (this.pending.length < DRAWING_META[tool].clicks) {
       this.host.refresh();
       return;
     }
     const clicks = [...this.pending];
-    if (isPosition(this.tool)) {
-      const second = this.positionDefaults(this.tool, anchor, point);
+    if (isPosition(tool)) {
+      const second = this.positionDefaults(tool, anchor, point);
       if (second) clicks.push(second);
     }
-    const drawing = createDrawing(this.tool, clicks, toolDefaults(this.tool, this.styles));
+    this.create(clicks);
+  }
+
+  /** Saves a finished drawing and, unless the tool is kept, selects it. */
+  private create(points: Anchor[]) {
+    const { tool, styles, stay } = this.state;
+    if (!tool) return;
+    const drawing = createDrawing(tool, points, toolDefaults(tool, styles));
     this.pending = [];
-    this.tool = null;
-    this.list = [...this.list, drawing];
-    this.selected = drawing.id;
-    this.setCursor();
-    // Unlock after this event so the placing click does not pan the chart.
-    setTimeout(() => this.lockScroll(false), 0);
-    this.host.onChange(this.list);
-    this.host.onSelect(drawing.id);
-    this.host.onToolDone();
-    if (drawing.type === 'text') this.host.onEdit(drawing.id);
+    this.hover = null;
+    this.state.drawings = [...this.state.drawings, drawing];
+    this.host.onChange(this.state.drawings);
+    if (!stay) {
+      this.state.tool = null;
+      this.state.selected = drawing.id;
+      this.setCursor();
+      // Unlock after this event so the placing click does not pan the chart.
+      setTimeout(() => this.lockScroll(this.busy), 0);
+      this.host.onSelect(drawing.id);
+      this.host.onToolDone();
+    }
+    this.buildLabels();
+    if (drawing.type === 'text' || drawing.type === 'callout') this.host.onEdit(drawing.id);
     this.host.refresh();
   }
+}
+
+/** Evenly drops samples from a very long stroke, keeping both of its ends. */
+function thin(points: Anchor[]): Anchor[] {
+  if (points.length <= MAX_FREE_POINTS) return points;
+  const step = (points.length - 1) / (MAX_FREE_POINTS - 1);
+  return Array.from({ length: MAX_FREE_POINTS }, (_, i) => points[Math.round(i * step)]);
 }
