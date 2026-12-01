@@ -73,8 +73,8 @@ export interface Layout {
   updatedAt: number;
 }
 
-export type RightTab = 'watchlist' | 'alerts' | 'calendar' | 'details';
-const RIGHT_TABS: RightTab[] = ['watchlist', 'alerts', 'calendar', 'details'];
+export type RightTab = 'watchlist' | 'alerts' | 'objects' | 'calendar' | 'details';
+const RIGHT_TABS: RightTab[] = ['watchlist', 'alerts', 'objects', 'calendar', 'details'];
 export type BottomTab = 'data' | 'objects' | 'alerts' | 'journal' | 'editor' | 'tester';
 const BOTTOM_TABS: BottomTab[] = ['data', 'objects', 'alerts', 'journal', 'editor', 'tester'];
 
@@ -182,6 +182,8 @@ export interface WorkspaceState extends PersistedState {
   addIndicator(type: string): void;
   updateIndicator(uid: string, patch: Partial<Omit<IndicatorInstance, 'uid' | 'type'>>): void;
   removeIndicator(uid: string): void;
+  /** Adds another copy of an indicator with the same settings, below the original. */
+  cloneIndicator(uid: string): void;
 
   setTool(tool: DrawingType | null): void;
   select(id: string | null): void;
@@ -651,6 +653,14 @@ export const useWorkspace = create<WorkspaceState>()(
         removeIndicator: (id) => {
           record();
           patchChart({ indicators: get().chart.indicators.filter((i) => i.uid !== id) });
+        },
+        cloneIndicator: (id) => {
+          const { indicators, scripts } = get().chart;
+          const found = indicators.find((i) => i.uid === id);
+          if (!found || full('indicators_per_chart', indicators.length + scripts.length, 'indicators per chart')) return;
+          record();
+          const copy = { ...structuredClone(found), uid: uid() };
+          patchChart({ indicators: indicators.flatMap((i) => (i.uid === id ? [i, copy] : [i])) });
         },
 
         setTool: (tool) => set({ tool, selectedDrawing: null }),

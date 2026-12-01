@@ -368,7 +368,7 @@ await step('bottom panel shows data window and object tree', async () => {
   await page.getByRole('tab', { name: 'Data window' }).waitFor();
   await page.getByText('Volume', { exact: true }).first().waitFor();
   await page.getByRole('tab', { name: 'Object tree' }).click();
-  await page.getByText('Drawings on BTCUSD').waitFor();
+  await page.getByRole('list', { name: 'Chart objects' }).getByText('BTCUSD · Binance').waitFor();
   await shot(page, '04-object-tree');
   await page.getByRole('button', { name: 'Close bottom panel' }).click();
 });

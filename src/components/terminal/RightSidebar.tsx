@@ -1,6 +1,6 @@
 'use client';
 
-import { AlarmClock, CalendarDays, Info, List, X } from 'lucide-react';
+import { AlarmClock, CalendarDays, Info, Layers, List, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { AlertsPanel } from '@/components/alerts/AlertsPanel';
 import { IconButton } from '@/components/ui/IconButton';
@@ -8,6 +8,7 @@ import { useReplay } from '@/store/replay';
 import { useRuntime } from '@/store/runtime';
 import { useWorkspace, type RightTab } from '@/store/workspace';
 import { CalendarPanel } from './CalendarPanel';
+import { ObjectsPanel } from './ObjectsPanel';
 import { ResizeHandle } from './ResizeHandle';
 import { SymbolDetails } from './SymbolDetails';
 import { useRightPanel } from './useRightPanel';
@@ -16,6 +17,7 @@ import { Watchlist } from './Watchlist';
 const TABS: Array<{ id: RightTab; label: string; icon: typeof List }> = [
   { id: 'watchlist', label: 'Watchlist', icon: List },
   { id: 'alerts', label: 'Alerts', icon: AlarmClock },
+  { id: 'objects', label: 'Object tree and data window', icon: Layers },
   { id: 'calendar', label: 'Economic calendar', icon: CalendarDays },
   { id: 'details', label: 'Symbol details', icon: Info },
 ];
@@ -41,8 +43,8 @@ export function RightSidebar() {
           className="anim-slide fixed inset-y-0 right-0 z-30 flex w-[min(92vw,360px)] flex-col border-l border-line bg-panel shadow-2xl md:right-[56px] lg:relative lg:right-auto lg:z-auto lg:w-(--panel-width) lg:border-l-0 lg:shadow-none"
         >
           <ResizeHandle axis="x" value={rightWidth} min={260} max={560} onChange={(v) => setPanels({ rightWidth: v })} />
-          {/* The watchlist has its own header; beside the rail it needs no second one. */}
-          <header className={`flex shrink-0 items-center gap-1 border-b border-line p-1 ${rightTab === 'watchlist' ? 'md:hidden' : ''}`}>
+          {/* The watchlist and object tree have their own headers; beside the rail they need no second one. */}
+          <header className={`flex shrink-0 items-center gap-1 border-b border-line p-1 ${rightTab === 'watchlist' || rightTab === 'objects' ? 'md:hidden' : ''}`}>
             {/* Narrow screens have no rail, so the views are switched here. */}
             <span className="flex gap-1 md:hidden">
               {TABS.map((t) => (
@@ -56,6 +58,7 @@ export function RightSidebar() {
           </header>
           {rightTab === 'watchlist' && <Watchlist />}
           {rightTab === 'details' && <SymbolDetails />}
+          {rightTab === 'objects' && <ObjectsPanel />}
           {rightTab === 'calendar' && <CalendarPanel />}
           {rightTab === 'alerts' && <div className="min-h-0 flex-1 overflow-y-auto"><AlertsPanel stacked /></div>}
         </aside>

@@ -60,6 +60,8 @@ interface RuntimeState {
   /** The next drag on a chart picks a range to zoom into. */
   zooming: boolean;
   chartMenu: ChartMenu | null;
+  /** Which view the side panel's object tree tab shows. */
+  objectsView: 'tree' | 'data';
   /** The watchlist was opened during this bar replay, so it stays. */
   replayWatchlist: boolean;
   /** Pushes unsaved changes before signing out. */
@@ -97,6 +99,7 @@ export const useRuntime = create<RuntimeState>()((set) => ({
   hideDrawings: false,
   zooming: false,
   chartMenu: null,
+  objectsView: 'tree',
   replayWatchlist: false,
   flush: null,
   open: (dialog, dialogQuery = '') => set({ dialog, dialogQuery, watchSection: undefined }),

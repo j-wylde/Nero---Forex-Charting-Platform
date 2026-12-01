@@ -4,7 +4,9 @@ import { requireTimeframe } from '@/lib/market/timeframes';
 import type { Candle } from '@/lib/market/types';
 import { ChartScripts } from '@/lib/script/chartRunner';
 import type { BrokerSettings } from '@/lib/script/lang/broker';
+import { declaredOverlay } from '@/lib/script/model';
 import { runScript, type RunRequest, type RunSuccess } from '@/lib/script/run';
+import { TEMPLATES } from '@/lib/script/templates';
 import fixture from './fixtures/talib.json';
 
 const candles = fixture.candles as Candle[];
@@ -334,5 +336,19 @@ describe('templates and results', () => {
     expect(result.sharpe).not.toBeNull();
     expect(computeMetrics([], equity.slice(0, 5), 1000, 252).sharpe).toBeNull();
     expect(tradesToCsv([trade(1, 1)])).toContain(",'=cmd,");
+  });
+});
+
+describe('where a script says it draws', () => {
+  it('matches the interpreter for every template', () => {
+    for (const template of TEMPLATES) {
+      const result = runScript(request(template.source)) as RunSuccess;
+      expect(declaredOverlay(template.source), template.name).toBe(result.drawing.overlay);
+    }
+  });
+  it('uses the defaults of indicator and strategy, and ignores comments', () => {
+    expect(declaredOverlay('indicator("a")')).toBe(false);
+    expect(declaredOverlay('strategy("a")')).toBe(true);
+    expect(declaredOverlay('// overlay=true\nindicator("a")')).toBe(false);
   });
 });

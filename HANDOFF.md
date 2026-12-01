@@ -28,7 +28,7 @@ Screenshots were of TradingView; match the behaviour, keep our own look and icon
 | 2 | "Visibility" tab in drawing settings: per interval group (seconds, minutes, hours, days, weeks, months, ranges) with checkbox, min/max and slider; Cancel and Ok buttons | **Done**, unit and browser tested. No "Ticks" row (the app has no tick charts); "Range charts" switch instead of a range slider |
 | 3 | The symbol data panel under the watchlist can be dragged taller to show more (price, status, news card, seasonals chart) | Not started |
 | 4 | Pair news: from that panel open a list of related news (time, symbols, headline, source), click to read an article view. Use a real feed (Finnhub, Marketaux, Benzinga, Quartr, Polygon were suggested). TradingView's paywall box is not wanted | Not started |
-| 5 | Object tree panel (with Data window tab) in the right sidebar: rows for indicators, main series and drawings with hide, lock, delete | Not started |
+| 5 | Object tree panel (with Data window tab) in the right sidebar: rows for indicators, main series and drawings with hide, lock, delete | **Done**, unit and browser tested. New side-panel tab; the bottom panel uses the same two components |
 | 6 | Answer: where to deploy, Vercel or Netlify? | Not answered |
 
 Added by the owner at 09:14 the same day:
@@ -43,7 +43,7 @@ Also asked: keep these handoff files current in case a usage limit is hit.
 
 Order of work: 5 (object tree), 7, 8, 9, 3, 4, 6. Push to `main` after each finished, tested piece.
 
-Test state with requests 1 and 2: typecheck passed, 414 unit tests passed, build passed, 70 browser steps passed (Chromium, local stand-ins).
+Latest test state (requests 1, 2, 5): typecheck passed, 418 unit tests passed, build passed, 71 browser steps passed (Chromium, local stand-ins).
 
 Also fixed with them: drawing something while "Hide all drawings" was on replaced every saved drawing on that market with the new one.
 

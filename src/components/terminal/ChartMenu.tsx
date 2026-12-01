@@ -129,7 +129,7 @@ function Panel({ request }: { request: Request }) {
             onClick: () => {
               w.updateDrawing(drawing.id, { hidden: true });
               w.select(null);
-              w.notify('Hidden. Show it again from the object tree in the bottom panel.');
+              w.notify('Hidden. Show it again from the object tree.');
             },
           })}
           {item({ icon: <Trash2 {...SIZE} />, label: 'Remove', hint: 'Del', danger: true, onClick: () => w.removeDrawing(drawing.id) })}

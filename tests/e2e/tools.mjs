@@ -305,6 +305,63 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await clear();
   });
 
+  await step('object tree: select, hide, lock, clone, reorder, remove; data window', async () => {
+    await clear();
+    await page.keyboard.press('Alt+h');
+    await clickChart(page, 0.5, 0.3);
+    await page.keyboard.press('Alt+v');
+    await clickChart(page, 0.6, 0.4);
+    await page.getByRole('button', { name: 'Indicators' }).click();
+    await page.getByRole('textbox', { name: 'Search indicators' }).fill('Relative Strength Index');
+    await page.locator('dialog button', { hasText: 'Relative Strength Index' }).first().click();
+    await page.keyboard.press('Escape');
+    const panel = page.getByRole('complementary', { name: 'Market panel' });
+    await page.getByRole('navigation', { name: 'Side panels' }).getByRole('button', { name: 'Object tree and data window' }).click();
+    const tree = panel.getByRole('list', { name: 'Chart objects' });
+    await tree.getByText('BTCUSD · Binance, 15m').waitFor();
+    await panel.getByRole('list', { name: 'Indicators in their own panes' }).getByRole('button', { name: /^RSI/ }).first().waitFor();
+    assert.match((await tree.locator('li[data-object]').allInnerTexts()).join('|'), /Horizontal line[\s\S]*Vertical line/);
+
+    await tree.getByRole('button', { name: /^Horizontal line/ }).first().click();
+    await page.getByRole('toolbar', { name: 'Selected drawing' }).waitFor();
+    await panel.getByRole('button', { name: 'Hide Horizontal line' }).click();
+    assert.equal((await drawings())[0].hidden, true);
+    await panel.getByRole('button', { name: 'Show Horizontal line' }).click();
+    await panel.getByRole('button', { name: 'Lock Horizontal line' }).click();
+    assert.equal((await drawings())[0].locked, true);
+    await panel.getByRole('button', { name: 'Unlock Horizontal line' }).click();
+
+    await tree.getByRole('button', { name: /^Horizontal line/ }).first().click();
+    await panel.getByRole('button', { name: 'Bring drawing to front' }).click();
+    assert.deepEqual((await drawings()).map((d) => d.type), ['vline', 'hline']);
+    await panel.getByRole('button', { name: 'Send drawing to back' }).click();
+    assert.deepEqual((await drawings()).map((d) => d.type), ['hline', 'vline']);
+    await panel.getByRole('button', { name: 'Clone the selected object' }).click();
+    assert.equal((await drawings()).length, 3);
+    await panel.getByRole('button', { name: /^RSI/ }).first().click();
+    await panel.getByRole('button', { name: 'Clone the selected object' }).click();
+    assert.equal((await stored(page)).chart.indicators.filter((i) => i.type === 'rsi').length, 2);
+    await tree.getByRole('button', { name: /^Vertical line/ }).first().dblclick();
+    await page.getByRole('heading', { name: 'Vertical line settings' }).waitFor();
+    await page.getByRole('button', { name: 'Ok', exact: true }).click();
+    await shot(page, '49-object-tree-panel');
+
+    await panel.getByRole('tab', { name: 'Data window' }).click();
+    await panel.getByText('Volume', { exact: true }).first().waitFor();
+    await panel.getByText('Change', { exact: true }).waitFor();
+    await shot(page, '50-data-window');
+    await panel.getByRole('tab', { name: 'Object tree' }).click();
+
+    await panel.getByRole('button', { name: 'Remove Vertical line' }).click();
+    assert.equal((await drawings()).length, 2);
+    await panel.getByRole('button', { name: 'Remove objects from this chart' }).click();
+    await page.getByRole('button', { name: 'Remove everything' }).click();
+    assert.equal((await drawings()).length, 0);
+    assert.equal((await stored(page)).chart.indicators.some((i) => i.type === 'rsi'), false);
+    await panel.getByText('Nothing added yet.', { exact: false }).waitFor();
+    await page.getByRole('navigation', { name: 'Side panels' }).getByRole('button', { name: 'Watchlist' }).click();
+  });
+
   await step('right-clicking another chart in a layout opens its menu', async () => {
     await page.getByRole('button', { name: 'Saved layouts' }).click();
     await page.getByRole('button', { name: /^2 charts/ }).first().click();

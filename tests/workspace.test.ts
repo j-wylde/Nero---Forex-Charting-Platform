@@ -380,3 +380,24 @@ describe('files and redirects', () => {
     for (const bad of ['//evil.com', '/\\evil.com', 'https://evil.com', '', null]) expect(safeNextPath(bad)).toBe('/');
   });
 });
+
+describe('object tree actions', () => {
+  it('clones an indicator below the original, as one undo step', () => {
+    state().addIndicator('rsi');
+    state().addIndicator('ema');
+    const [first] = state().chart.indicators.filter((i) => i.type === 'rsi');
+    state().cloneIndicator(first.uid);
+    const list = state().chart.indicators;
+    const at = list.findIndex((i) => i.uid === first.uid);
+    expect(list[at + 1].type).toBe('rsi');
+    expect(list[at + 1].uid).not.toBe(first.uid);
+    expect(list[at + 1].params).toEqual(first.params);
+    expect(list[at + 1].params).not.toBe(first.params);
+    state().undo();
+    expect(state().chart.indicators.filter((i) => i.type === 'rsi')).toHaveLength(1);
+  });
+  it('keeps the object tree as a side panel tab', () => {
+    const saved = defaultPersisted();
+    expect(sanitizePersisted({ ...saved, panels: { ...saved.panels, rightTab: 'objects' } }).panels.rightTab).toBe('objects');
+  });
+});
