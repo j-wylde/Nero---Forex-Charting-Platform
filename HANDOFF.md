@@ -36,14 +36,16 @@ Added by the owner at 09:14 the same day:
 | # | Request | State |
 |---|---|---|
 | 7 | Every draggable object, setting or bar shows the "hand" cursor | **Done**, browser tested: drawings and their handles, chart panning, alert lines, panel edges, pane dividers, watchlist rows and headings, sliders, floating toolbars, dialog headers. Price and time scales keep the library's resize arrows |
-| 8 | A working delete icon for every saved drawing template ("Save as template") | Not started |
+| 8 | A working delete icon for every saved drawing template ("Save as template") | **Done**, browser tested. "Templates" menu in drawing settings; each row applies or deletes |
 | 9 | Settings dialogs and overlay bars can be dragged | **Done**, browser tested: every dialog moves by its header and stays on screen (backdrop clears once moved; opens centred again next time). Replay bar can be pulled over the chart and docked again. Floating toolbars were already draggable |
 
 Also asked: keep these handoff files current in case a usage limit is hit.
 
 Order of work: 5 (object tree), 7, 8, 9, 3, 4, 6. Push to `main` after each finished, tested piece.
 
-Latest test state (requests 1, 2, 5, 7, 9): typecheck passed, 418 unit tests passed, build passed, 72 browser steps passed (Chromium, local stand-ins).
+**Next action:** request 3 (symbol panel under the watchlist: `SymbolSummary.tsx`, `Watchlist.tsx`), then request 4 (news).
+
+Latest test state (requests 1, 2, 5, 7, 8, 9): typecheck passed, 418 unit tests passed, build passed, 73 browser steps passed (Chromium, local stand-ins).
 
 Also fixed with them: drawing something while "Hide all drawings" was on replaced every saved drawing on that market with the new one.
 

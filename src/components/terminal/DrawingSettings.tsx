@@ -1,6 +1,6 @@
 'use client';
 
-import { Trash2 } from 'lucide-react';
+import { ChevronDown, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import {
   appearance, DRAWING_META, factoryDefaults, factoryLevels, isPosition, MAX_TEXT, PATTERN_LABELS, STICKERS,
@@ -14,6 +14,7 @@ import { useWorkspace } from '@/store/workspace';
 import { Dialog } from '@/components/ui/Dialog';
 import { ColorInput, Row, Select, Toggle } from '@/components/ui/Fields';
 import { IconButton } from '@/components/ui/IconButton';
+import { Menu } from '@/components/ui/Menu';
 import { VisibilityTab } from './VisibilityTab';
 
 const DASHES: Array<{ value: Dash; label: string }> = [
@@ -106,13 +107,12 @@ function Coordinates({ drawing, precision, onChange }: { drawing: Drawing; preci
   );
 }
 
-/** Saves this drawing's look under a name, and applies a saved one. */
+/** Saves this drawing's look under a name; applies and deletes saved ones. */
 function Templates({ drawing }: { drawing: Drawing }) {
   const all = useWorkspace((s) => s.drawingTemplates);
   const templates = all.filter((t) => t.type === drawing.type);
-  const [chosen, setChosen] = useState('');
   const [name, setName] = useState<string | null>(null);
-  const { applyTemplate, deleteTemplate, saveTemplate } = useWorkspace.getState();
+  const { applyTemplate, deleteTemplate, saveTemplate, notify } = useWorkspace.getState();
 
   if (name !== null) {
     return (
@@ -127,18 +127,34 @@ function Templates({ drawing }: { drawing: Drawing }) {
       </form>
     );
   }
-  const current = templates.find((t) => t.id === chosen);
   return (
     <div className="flex min-w-0 items-center gap-1">
       {templates.length > 0 && (
-        <select aria-label="Apply template" className="field !h-8 !w-32" value={current ? chosen : ''}
-          onChange={(e) => { setChosen(e.target.value); applyTemplate(drawing.id, e.target.value); }}>
-          <option value="" disabled>Templates</option>
-          {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-      )}
-      {current && (
-        <IconButton label={`Delete template ${current.name}`} onClick={() => deleteTemplate(current.id)}><Trash2 size={15} /></IconButton>
+        <Menu width={230}
+          trigger={(open, toggle) => (
+            <button type="button" className="btn gap-1" aria-expanded={open} onClick={toggle}>
+              Templates<ChevronDown size={14} />
+            </button>
+          )}>
+          {(close) => (
+            <ul aria-label="Saved templates">
+              {templates.map((t) => (
+                <li key={t.id} className="flex items-center gap-1 pr-1 hover:bg-hover">
+                  <button type="button" aria-label={`Apply template ${t.name}`}
+                    className="touch-target flex min-w-0 flex-1 items-center gap-2 py-2 pl-3 text-left"
+                    onClick={() => { applyTemplate(drawing.id, t.id); close(); }}>
+                    <span aria-hidden className="size-3 shrink-0 rounded-sm" style={{ background: t.style.color }} />
+                    <span className="truncate">{t.name}</span>
+                  </button>
+                  <IconButton label={`Delete template ${t.name}`} className="text-mute hover:!text-down"
+                    onClick={() => { deleteTemplate(t.id); notify(`Template “${t.name}” deleted`); }}>
+                    <Trash2 size={15} />
+                  </IconButton>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Menu>
       )}
       <button type="button" className="btn" onClick={() => setName('')}>Save as template</button>
     </div>

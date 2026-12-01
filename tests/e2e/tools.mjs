@@ -455,6 +455,38 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await clear();
   });
 
+  await step('saved templates can be applied and deleted', async () => {
+    await clear();
+    await page.keyboard.press('Alt+h');
+    await clickChart(page, 0.5, 0.3);
+    const toolbar = page.getByRole('toolbar', { name: 'Selected drawing' });
+    await toolbar.getByRole('button', { name: 'Drawing settings' }).click();
+    const dialog = page.getByRole('dialog');
+    const save = async (name) => {
+      await dialog.getByRole('button', { name: 'Save as template' }).click();
+      await dialog.getByRole('textbox', { name: 'Template name' }).fill(name);
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    };
+    await save('Weekly level');
+    await save('Daily level');
+    const names = async () => (await stored(page)).drawingTemplates.map((t) => t.name);
+    assert.deepEqual(await names(), ['Weekly level', 'Daily level']);
+    await dialog.getByRole('button', { name: 'Templates' }).click();
+    await dialog.getByRole('button', { name: 'Apply template Weekly level' }).waitFor();
+    await shot(page, '53-templates');
+    await dialog.getByRole('button', { name: 'Delete template Weekly level' }).click();
+    assert.deepEqual(await names(), ['Daily level']);
+    await dialog.getByRole('button', { name: 'Apply template Daily level' }).click();
+    await dialog.getByRole('button', { name: 'Templates' }).click();
+    await dialog.getByRole('button', { name: 'Delete template Daily level' }).click();
+    assert.deepEqual(await names(), []);
+    assert.equal(await dialog.getByRole('button', { name: 'Templates' }).count(), 0);
+    // The dialog is still open and the drawing untouched.
+    await dialog.getByRole('button', { name: 'Ok', exact: true }).click();
+    assert.equal((await drawings()).length, 1);
+    await clear();
+  });
+
   await step('right-clicking another chart in a layout opens its menu', async () => {
     await page.getByRole('button', { name: 'Saved layouts' }).click();
     await page.getByRole('button', { name: /^2 charts/ }).first().click();
