@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { Providers } from '@/components/Providers';
 
 export const metadata: Metadata = {
-  title: { default: 'ForexCharts', template: '%s · ForexCharts' },
+  title: { default: 'ChartingPips', template: '%s · ChartingPips' },
   description: 'Charting and technical analysis for forex, metals, indices, crypto and stocks.',
 };
 
