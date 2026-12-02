@@ -224,6 +224,16 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await clickChart(page, 0.4, 0.4);
     const settings = () => page.getByRole('toolbar', { name: 'Selected drawing' }).getByRole('button', { name: 'Drawing settings' }).click();
     const minutes = page.getByRole('group', { name: 'Minutes' });
+    // The test data's price range changes with the clock, so a line at 40% height can fall outside the
+    // 5 minute range. Put it at the current price, which every interval shows.
+    const row = await page.locator('li[data-symbol="BINANCE:BTCUSD"]').innerText();
+    const current = Number(row.match(/\d[\d,]*\.\d+/)?.[0].replace(/,/g, ''));
+    assert.ok(current > 1000, `no price in the watchlist row: ${row}`);
+    await settings();
+    await page.getByRole('tab', { name: 'Coordinates' }).click();
+    await page.getByRole('spinbutton', { name: 'Point 1 price' }).fill(String(current));
+    await page.getByRole('spinbutton', { name: 'Point 1 price' }).press('Enter');
+    await page.getByRole('button', { name: 'Ok', exact: true }).click();
     await settings();
     await page.getByRole('tab', { name: 'Visibility' }).click();
     await minutes.getByRole('checkbox').uncheck();
