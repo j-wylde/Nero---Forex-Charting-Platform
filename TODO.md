@@ -4,6 +4,10 @@ In priority order. Update after every piece of work.
 
 ## Now
 
+- [ ] Owner: add `TICKSTREAM_API_KEY` (and `TICKSTREAM_PLAN`) to `.env.local`, open `TICKSTREAM:ES`, and report: status label, history depth, live ticks, watchlist quotes. Add tick-stream to `scripts/check-providers.mjs`
+- [ ] Owner: try the full-article reader on real stories; report publishers that extract badly, are blocked or object
+- [ ] Futures: daily-change on the watchlist (needs a source for the previous close), a daily bar built from stored trades, a futures screener category
+
 - [ ] Script editor: check autocomplete and error markers against Pine v6 (they may still use the legacy parser in `src/lib/script/lang/`); remove the legacy interpreter once nothing needs it
 - [ ] PineTS: move to 0.14.0 when it is published as a package; spread, risk-% sizing and `request.security` are not supported or unverified
 - [ ] Owner: check the second 2 December batch: pane border, colour opacity, double-tap on the chart, template menu per tool, drag-to-reorder favourites, ChartingPips name

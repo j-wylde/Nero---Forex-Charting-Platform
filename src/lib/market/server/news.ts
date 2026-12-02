@@ -145,6 +145,12 @@ export async function getNews(symbol: string, now = Date.now()): Promise<NewsRes
   return { items: mergeNews(lists, 60, now), sources, fetchedAt: now };
 }
 
+/** True when one of the stories this server has listed lives at this address. */
+export function isKnownNewsUrl(url: string): boolean {
+  for (const { items } of saved.values()) if (items.some((n) => n.url === url)) return true;
+  return false;
+}
+
 export function resetNews() {
   saved.clear();
   pending.clear();

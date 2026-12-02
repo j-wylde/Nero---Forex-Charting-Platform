@@ -21,6 +21,7 @@ CodeMirror is used instead of Monaco for the script editor. Lightweight Charts w
 | Capital.com (owner's key) | Forex, metals, indices, commodities, crypto, shares | Last run passed on 29 Nov. The later watchlist-quote fix is **not** confirmed live |
 | Forex Factory weekly export | Economic calendar | **No** |
 | Federal Reserve and ECB press RSS | News (no key) | **No** (build machine cannot reach them; parsed against stand-ins) |
+| Tick-stream futures (owner's key) | CME/CBOT/NYMEX/COMEX futures: candles built from trades, live stream | **No**. Tested against local stand-ins only. Free plan is 15 min delayed |
 | Finnhub, Marketaux (owner's free keys) | News for forex, metals, crypto, indices, shares | **No**. Keys not yet set. Run `npm run check:providers` |
 | Supabase | Accounts, cloud saving | **No** (database rules tested in PGlite only) |
 

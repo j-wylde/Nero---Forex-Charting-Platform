@@ -1,4 +1,5 @@
 import type { Category, ProviderId } from './types';
+import { FUTURES } from './tickstream/protocol';
 
 /** One market at one broker. The same pair at two brokers is two symbols. */
 export interface MarketSymbol {
@@ -23,10 +24,11 @@ export const SOURCE_NAMES: Record<ProviderId, string> = {
   binance: 'Binance',
   deriv: 'Deriv',
   capital: 'Capital.com',
+  tickstream: 'Tick-stream',
 };
 
 /** Which broker a plain ticker such as "XAUUSD" means, in order of preference. */
-export const SOURCE_ORDER: readonly ProviderId[] = ['binance', 'deriv', 'capital'];
+export const SOURCE_ORDER: readonly ProviderId[] = ['binance', 'deriv', 'capital', 'tickstream'];
 
 export const CATEGORY_LABELS: Record<Category, string> = {
   forex: 'Forex',
@@ -37,6 +39,7 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   stocks: 'Stocks',
   etfs: 'ETFs',
   synthetics: 'Synthetics',
+  futures: 'Futures',
 };
 
 const CURRENCIES: Record<string, string> = {
@@ -171,6 +174,9 @@ const INSTRUMENTS: readonly Instrument[] = [
   equity('JPM', 'JPMorgan Chase', 'stocks'),
   equity('V', 'Visa', 'stocks'),
   equity('XOM', 'Exxon Mobil', 'stocks'),
+  ...FUTURES.map((f): Instrument => ({
+    ticker: f.root, name: `${f.name} futures`, category: f.category, precision: f.precision, codes: { tickstream: f.root },
+  })),
   equity('SPY', 'SPDR S&P 500 ETF', 'etfs'),
   equity('QQQ', 'Invesco QQQ', 'etfs'),
   equity('IWM', 'iShares Russell 2000', 'etfs'),
@@ -181,6 +187,7 @@ const INSTRUMENTS: readonly Instrument[] = [
 
 function noteFor(source: ProviderId, instrument: Instrument): string | undefined {
   if (source === 'binance') return 'Binance quotes this market in USDT (Tether), not US dollars.';
+  if (source === 'tickstream') return 'Exchange futures: the front-month contract, joined at each roll without adjusting prices. Volume is contracts traded.';
   if (instrument.category === 'indices' || instrument.category === 'commodities') {
     return `Prices are ${SOURCE_NAMES[source]}’s own contract (${instrument.codes[source]}), not the exchange price.`;
   }
@@ -264,7 +271,7 @@ export function findSymbol(input: string): MarketSymbol | undefined {
   const id = symbolId(source, key);
   const known = BY_ID.get(id) ?? learnt.get(id) ?? BY_ID.get(symbolId(source, key.toUpperCase()));
   if (known) return known;
-  if (source === 'binance' || !KEY.test(key)) return undefined;
+  if (source === 'binance' || source === 'tickstream' || !KEY.test(key)) return undefined;
   return { id, ticker: key, source, code: key, name: key, category: 'commodities', precision: 5, pending: true };
 }
 

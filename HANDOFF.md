@@ -2,6 +2,20 @@
 
 Updated 2 December 2026, about 00:50 Africa/Lagos. **Check the code before trusting this file.**
 
+## Added after the six fixes (2 December, evening): tick-stream futures and the article reader
+
+**Tick-stream (futures) — implemented, tested against local stand-ins only, never against the live service** (no key was available here; the sign-up page, docs and endpoints were read on 2 December 2026).
+- Provider id `tickstream`, symbols `TICKSTREAM:ES` etc. (42 futures from `FUTURES` in `src/lib/market/tickstream/protocol.ts`; FDAX is historical-only at the vendor and left out; ETFs and indices skipped because they already exist at other brokers). New category "Futures" for rates; the others use Indices, Commodities, Metals, Forex, Crypto.
+- The API has **no candle endpoint**: `GET /v1/ticks` (trades, 7 days) is paged newest first, built into 1-minute bars (`barsFromTrades`), longer timeframes by the existing aggregator. **No daily/weekly bars** (refused as unsupported, nothing faked). A response cut off at 100,000 trades loses its oldest minute, which is dropped.
+- Live: one shared server-side websocket (`server/tickstreamStream.ts`; the free plan allows one connection and 10 symbols), relayed to the browser as SSE ticks. The key is only a bearer header (REST) or the websocket query on the server; never `NEXT_PUBLIC_`.
+- Env: `TICKSTREAM_API_KEY`, `TICKSTREAM_PLAN=free|realtime` (free means prices 15 minutes old; the status label shows "15 min delayed" via `CandleResponse.delaySeconds`), `TICKSTREAM_HISTORY_DAYS`, `DISABLE_TICKSTREAM`, test overrides `TICKSTREAM_API_URL` / `TICKSTREAM_STREAM_URL`. Same gate as Capital.com: public deployments serve it only with `SITE_ACCESS_PASSWORD`.
+- Quotes (`/quote`, one call per symbol) give price, bid and ask; **no daily change**, so the watchlist change columns are empty for futures.
+- **Unverified against the live service:** the free plan's exact delay behaviour (the docs give no delayed flag, so the label follows `TICKSTREAM_PLAN`), `/ticks` access on the free key (docs say 7 days; the history page says API history needs a package), error bodies, contract-roll gaps on a chart. First thing to do with a key: `npm run dev`, open `TICKSTREAM:ES`, check the status label, history and live updates. `scripts/check-providers.mjs` does not yet cover it.
+- **Licence:** see `docs/risks.md` (CME redistribution from $2,500/month; personal use behind the password only).
+- Tests: `tests/tickstream.test.ts` (protocol, provider against a local HTTP and websocket server, delay label, refusal of daily bars, plan errors).
+
+**Full article reader — implemented, unit and browser tested.** `GET /api/market/news/article?url=` (`server/article.ts`) reads a story our news feeds listed (any other address is refused), blocks private addresses (SSRF) and redirects to them, caps size and time, extracts text with `@mozilla/readability` + `linkedom` (`lib/news/article.ts`) and returns plain text blocks; the panel shows them instead of the "Read the full article" button, with a loading skeleton. A paywalled, blocked or unreadable page falls back to the service's summary, says why, and offers "Open at <publisher>". Cached 30 minutes. `NEWS_ALLOW_PRIVATE=1` is for the test suites only. **Copyright/terms caution** recorded in `docs/risks.md`: showing publishers' full text is the owner's request; Fed/ECB releases are the safest. Not tested against real publisher pages (the build machine cannot reach them): expect some to be paywalled or blocked, and some layouts to extract poorly.
+
 ## Repository state
 
 - GitHub `main` holds all finished work; push access works (Claude GitHub App). Run `git log` for the list.

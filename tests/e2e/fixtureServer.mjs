@@ -110,12 +110,12 @@ function calendar() {
 }
 
 /** Invented stories in the news providers' formats, dated around the present. */
-function newsFixtures() {
+function newsFixtures(base = '') {
   const minutes = (m) => Date.now() - m * 60_000;
   const rss = (items) => `<?xml version="1.0"?><rss version="2.0"><channel><title>Test feed</title>${items.map(([title, link, m, text]) =>
     `<item><title><![CDATA[${title}]]></title><link>${link}</link><description><![CDATA[<p>${text}</p>]]></description><pubDate>${new Date(minutes(m)).toUTCString()}</pubDate></item>`).join('')}</channel></rss>`;
   return {
-    fed: rss([['Test Fed statement on policy', 'https://fed.example/statement', 30, 'The committee kept rates unchanged &amp; said so.']]),
+    fed: rss([['Test Fed statement on policy', `${base}/articles/fed`, 30, 'The committee kept rates unchanged &amp; said so.']]),
     ecb: rss([['Test ECB press release', 'https://ecb.example/release', 90, 'Monetary policy decisions.']]),
     finnhub: [
       { id: 101, datetime: Math.floor(minutes(5) / 1000), headline: 'EUR/USD edges higher ahead of the ECB', summary: 'The euro firmed against the dollar as traders waited for the ECB.', url: 'https://news.example/eurusd', source: 'Test Wire', image: '', related: '' },
@@ -231,9 +231,14 @@ export function startFixtureServer(port) {
     if (url.pathname === '/calendar.json') return json(calendar());
     if (url.pathname === '/fed.xml' || url.pathname === '/ecb.xml') {
       response.writeHead(200, { 'Content-Type': 'application/rss+xml' });
-      return response.end(newsFixtures()[url.pathname.slice(1, 4)]);
+      return response.end(newsFixtures(`http://${request.headers.host}`)[url.pathname.slice(1, 4)]);
     }
     if (url.pathname === '/finnhub/news') return json(newsFixtures().finnhub);
+    if (url.pathname === '/articles/fed') {
+      const paragraph = (n) => `<p>Paragraph ${n}: the committee decided to keep the target range unchanged and said that it would continue to assess incoming data, the evolving outlook and the balance of risks before any change. Members noted that inflation remained somewhat elevated while labour market conditions stayed solid.</p>`;
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return response.end(`<!doctype html><html><head><title>Test Fed statement on policy</title></head><body><nav><a href="/">Home</a><a href="/x">Other</a></nav><article><h1>Test Fed statement on policy</h1><p class="byline">By Test Desk</p>${[1, 2, 3, 4, 5].map(paragraph).join('')}<h2>Implementation note</h2>${paragraph(6)}<script>alert(1)</script></article><footer>Subscribe to our newsletter</footer></body></html>`);
+    }
     response.writeHead(404);
     response.end();
   });

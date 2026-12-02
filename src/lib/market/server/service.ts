@@ -114,6 +114,7 @@ async function loadFrom(
     nativeInterval: picked.interval.code,
     live: provider.liveMode(),
     rejected: clean.rejected,
+    ...(provider.delaySeconds?.() ? { delaySeconds: provider.delaySeconds() } : {}),
     ...(provider.sessionShift && (timeframe.unit === 'D' || timeframe.unit === 'W' || timeframe.unit === 'M')
       ? { sessionShift: provider.sessionShift }
       : {}),

@@ -67,3 +67,14 @@ export async function fetchCalendar(signal?: AbortSignal): Promise<CalendarRespo
 export async function fetchNews(symbol: string, signal?: AbortSignal): Promise<NewsResponse> {
   return read(await fetch(`/api/market/news?${new URLSearchParams({ symbol })}`, { signal }));
 }
+
+export interface ArticleResponse {
+  url: string;
+  article: { title: string; byline: string; blocks: { type: 'p' | 'h' | 'li' | 'quote'; text: string }[]; length: number } | null;
+  unreadable?: 'paywall' | 'blocked' | 'not_article' | 'unreachable';
+}
+
+/** The text of a listed story, read by our server from the publisher's page. */
+export async function fetchArticle(url: string, signal?: AbortSignal): Promise<ArticleResponse> {
+  return read(await fetch(`/api/market/news/article?${new URLSearchParams({ url })}`, { signal }));
+}

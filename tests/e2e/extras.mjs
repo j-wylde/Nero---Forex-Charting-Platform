@@ -431,12 +431,20 @@ export async function chartExtras({ open, step: run, shot, stored, expectStatus,
     await shot(page, '57-news-list');
     await panel.getByText('Test Fed statement on policy').click();
     await panel.getByRole('heading', { name: 'Test Fed statement on policy' }).waitFor();
-    await panel.getByText('The committee kept rates unchanged & said so.').waitFor();
-    const link = panel.getByRole('link', { name: /Read the full article/ });
-    assert.equal(await link.getAttribute('href'), 'https://fed.example/statement');
-    assert.equal(await link.getAttribute('target'), '_blank');
-    assert.match(await link.getAttribute('rel'), /noopener/);
+    // The whole story is read here: nothing sends the reader away to see it.
+    await panel.getByText(/Paragraph 5: the committee decided/).waitFor();
+    await panel.getByRole('heading', { name: 'Implementation note' }).waitFor();
+    assert.equal(await panel.getByRole('link', { name: /Read the full article/ }).count(), 0);
+    assert.equal(await panel.getByText(/alert\(1\)|Subscribe to our newsletter/).count(), 0, 'page furniture and scripts are not shown');
+    assert.equal(await panel.getByRole('link').filter({ hasText: /fixture|127\.0\.0\.1|localhost/ }).count(), 0);
     await shot(page, '58-news-article');
+    await panel.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: /News/ }).click();
+    await list.waitFor();
+    // A story whose page cannot be read still shows the service's summary, says why, and offers the original.
+    await panel.getByText('EUR/USD edges higher ahead of the ECB').first().click();
+    await panel.getByText(/could not be loaded|Above is the summary/).waitFor();
+    await panel.getByText('The euro firmed against the dollar as traders waited for the ECB.').waitFor();
+    await panel.getByRole('link', { name: /Open at news\.example/ }).waitFor();
     await panel.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: /News/ }).click();
     await list.waitFor();
     // Sources and what is missing, stated plainly.

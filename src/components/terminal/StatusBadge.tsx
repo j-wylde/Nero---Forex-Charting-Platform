@@ -29,6 +29,7 @@ export function StatusBadge({ pane }: { pane: number }) {
     status.label,
     feed.status === 'polling' && feed.pollSeconds ? `every ${feed.pollSeconds}s` : null,
     feed.source ? `${SOURCE_NAMES[feed.source as ProviderId]} ${feed.sourceSymbol}` : null,
+    feed.delaySeconds ? `${Math.round(feed.delaySeconds / 60)} min delayed` : null,
     feed.aggregatedFrom ? `built from ${feed.aggregatedFrom}` : null,
     feed.source === 'deriv' ? 'no volume' : null,
   ].filter(Boolean);

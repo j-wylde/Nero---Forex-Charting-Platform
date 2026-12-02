@@ -9,12 +9,14 @@ export interface Candle {
   volume: number;
 }
 
-export type ProviderId = 'binance' | 'deriv' | 'capital';
+export type ProviderId = 'binance' | 'deriv' | 'capital' | 'tickstream';
 
 export type Category =
   | 'forex' | 'metals' | 'indices' | 'commodities' | 'crypto' | 'stocks' | 'etfs'
   /** Deriv's simulated indices, which trade around the clock. */
-  | 'synthetics';
+  | 'synthetics'
+  /** Exchange-traded futures with no spot or CFD equivalent, such as Treasury notes. */
+  | 'futures';
 
 /** How fresh the data on screen is. Shown to the user on every chart. */
 export type DataStatus =
@@ -57,6 +59,8 @@ export interface CandleResponse {
    * whose trading day starts the evening before.
    */
   sessionShift?: number;
+  /** Seconds the prices lag the market, set when the plan only gives delayed data. */
+  delaySeconds?: number;
 }
 
 export interface Quote {

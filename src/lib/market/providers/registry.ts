@@ -3,9 +3,10 @@ import type { ProviderId } from '../types';
 import { binance } from './binance';
 import { capital } from './capital';
 import { deriv } from './deriv';
+import { tickstream } from './tickstream';
 import type { MarketDataProvider } from './types';
 
-export const PROVIDERS: readonly MarketDataProvider[] = [binance, deriv, capital];
+export const PROVIDERS: readonly MarketDataProvider[] = [binance, deriv, capital, tickstream];
 
 export function getProvider(id: ProviderId): MarketDataProvider | undefined {
   return PROVIDERS.find((p) => p.id === id);
@@ -28,6 +29,10 @@ export function unusableReason(p: MarketDataProvider): string {
       return 'Capital.com is not set up. Add CAPITAL_API_KEY, CAPITAL_IDENTIFIER and CAPITAL_API_PASSWORD to the server environment and restart.';
     }
     return 'Capital.com data is switched off on a public deployment until SITE_ACCESS_PASSWORD is set.';
+  }
+  if (p.id === 'tickstream') {
+    if (!p.isConfigured()) return 'Tick-stream is not set up. Add TICKSTREAM_API_KEY to the server environment and restart.';
+    return 'Tick-stream data is switched off on a public deployment until SITE_ACCESS_PASSWORD is set.';
   }
   return `${p.label} is switched off on this server.`;
 }

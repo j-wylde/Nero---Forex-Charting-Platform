@@ -1,7 +1,9 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react';
 import { IconButton } from '@/components/ui/IconButton';
+import { fetchArticle, type ArticleResponse } from '@/lib/feed/api';
 import { findSymbol } from '@/lib/market/symbols';
 import { NEWS_SOURCES, timeAgo, type NewsItem, type NewsResponse, type NewsSourceState } from '@/lib/news/feed';
 import { useMarket } from '@/store/markets';
@@ -59,6 +61,64 @@ function Sources({ data }: { data: NewsResponse }) {
   );
 }
 
+const WHY: Record<NonNullable<ArticleResponse['unreadable']>, string> = {
+  paywall: 'This story is behind a subscription, so it cannot be shown in full here.',
+  blocked: 'The publisher does not let this story be read outside its own site.',
+  not_article: 'No readable article text could be found on the publisher’s page.',
+  unreachable: 'The publisher’s page could not be loaded.',
+};
+
+/** The story's full text, read on our server; the provider's summary when the page cannot be read. */
+function Body({ article }: { article: NewsItem }) {
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ['article', article.url],
+    queryFn: ({ signal }) => fetchArticle(article.url, signal),
+    staleTime: 30 * 60_000,
+    retry: false,
+  });
+  if (isPending) {
+    return (
+      <div role="status" aria-label="Loading the article" className="space-y-2">
+        {[92, 100, 85, 96, 70].map((w, i) => <div key={i} className="h-3 animate-pulse rounded bg-hover" style={{ width: `${w}%` }} />)}
+      </div>
+    );
+  }
+  const blocks = data?.article?.blocks;
+  if (blocks?.length) {
+    return (
+      <div className="space-y-3 text-[13px] leading-relaxed">
+        {data?.article?.byline && <p className="text-xs text-mute">{data.article.byline}</p>}
+        {blocks.map((b, i) => {
+          if (b.type === 'h') return <h4 key={i} className="pt-1 text-sm font-semibold">{b.text}</h4>;
+          if (b.type === 'li') return <p key={i} className="flex gap-2"><span aria-hidden className="text-mute">•</span><span>{b.text}</span></p>;
+          if (b.type === 'quote') return <blockquote key={i} className="border-l-2 border-line pl-3 text-mute">{b.text}</blockquote>;
+          return <p key={i}>{b.text}</p>;
+        })}
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      {article.summary ? (
+        <p className="text-[13px] leading-relaxed whitespace-pre-line">{article.summary}</p>
+      ) : (
+        <p className="text-[13px] text-mute">The source sent no summary for this story.</p>
+      )}
+      <div role="note" className="rounded border border-line bg-raised p-2.5 text-xs text-mute">
+        <p>{isError ? 'The full text could not be loaded just now.' : WHY[data?.unreadable ?? 'not_article']} Above is the summary the news service supplied.</p>
+        <div className="mt-2 flex items-center gap-3">
+          {(isError || data?.unreadable === 'unreachable') && (
+            <button type="button" onClick={() => void refetch()} className="cursor-pointer text-ink underline-offset-2 hover:underline">Try again</button>
+          )}
+          <a href={article.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-ink underline-offset-2 hover:underline">
+            Open at {new URL(article.url).hostname}<ExternalLink size={12} aria-hidden />
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Article({ article, ticker }: { article: NewsItem; ticker: string }) {
   const { close } = useNewsView.getState();
   const zone = useWorkspace((s) => s.chart.settings.timezone);
@@ -85,17 +145,11 @@ function Article({ article, ticker }: { article: NewsItem; ticker: string }) {
           <img src={article.image} alt="" referrerPolicy="no-referrer" loading="lazy"
             onError={(e) => { e.currentTarget.hidden = true; }} className="max-h-48 w-full rounded border border-line object-cover" />
         )}
-        {article.summary ? (
-          <p className="text-[13px] leading-relaxed whitespace-pre-line">{article.summary}</p>
-        ) : (
-          <p className="text-[13px] text-mute">The source sent no summary for this story.</p>
-        )}
+        <Body article={article} />
         <Related list={article.related} />
-        <a href={article.url} target="_blank" rel="noopener noreferrer"
-          className="btn !h-9 w-full justify-center gap-1.5 !bg-accent !text-white">
-          Read the full article<ExternalLink size={14} aria-hidden />
-        </a>
-        <p className="text-[11px] text-mute">Opens {new URL(article.url).hostname} in a new tab. Source: {NEWS_SOURCES[article.provider].name}.</p>
+        <p className="border-t border-line pt-2 text-[11px] text-mute">
+          {article.source} via {NEWS_SOURCES[article.provider].name}. Text is shown for reading here and belongs to its publisher.
+        </p>
       </article>
     </div>
   );

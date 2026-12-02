@@ -15,6 +15,8 @@ export interface FeedInfo {
   source?: string;
   sourceSymbol?: string;
   aggregatedFrom?: string | null;
+  /** Seconds the prices lag the market (a delayed plan). */
+  delaySeconds?: number;
   pollSeconds?: number;
   hasMore?: boolean;
   loadingOlder?: boolean;
@@ -100,6 +102,7 @@ export class ChartFeed {
         source: response.source,
         sourceSymbol: response.sourceSymbol,
         aggregatedFrom: response.aggregatedFrom,
+        delaySeconds: response.delaySeconds,
         hasMore: response.hasMore,
         since: this.candles[0]?.time,
       });
