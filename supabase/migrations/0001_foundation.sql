@@ -1,4 +1,4 @@
--- ForexCharts foundation schema: accounts, entitlements and saved chart data.
+-- ChartingPips foundation schema: accounts, entitlements and saved chart data.
 -- Every user table has Row Level Security; users can only reach their own rows.
 
 create table public.plans (

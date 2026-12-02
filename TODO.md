@@ -4,6 +4,11 @@ In priority order. Update after every piece of work.
 
 ## Now
 
+- [ ] Script editor: check autocomplete and error markers against Pine v6 (they may still use the legacy parser in `src/lib/script/lang/`); remove the legacy interpreter once nothing needs it
+- [ ] PineTS: move to 0.14.0 when it is published as a package; spread, risk-% sizing and `request.security` are not supported or unverified
+- [ ] Owner: check the second 2 December batch: pane border, colour opacity, double-tap on the chart, template menu per tool, drag-to-reorder favourites, ChartingPips name
+- [ ] Optional: rename the `forexcharts.*` storage keys with a one-off migration that copies old data
+
 - [ ] Owner: add `FINNHUB_API_KEY` and/or `MARKETAUX_API_TOKEN` (see `.env.example`), run `npm run check:providers`, confirm News with live data; read each service's terms before public display
 - [ ] Owner: check the 2 December fixes: cursors (rectangle sides and corners, watchlist rows, alert lines, dividers), template text, News
 - [ ] News follow-ups: change % beside related tickers in the article view, per-symbol-class source choice, BoE/BoJ feeds once their terms are read

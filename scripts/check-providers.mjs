@@ -300,7 +300,7 @@ console.log('\nEconomic calendar (Forex Factory weekly export, no key)');
 if (env.DISABLE_CALENDAR === '1') console.log('  skip  disabled by DISABLE_CALENDAR');
 else {
   await check('this week’s events', async () => {
-    const events = await get(env.CALENDAR_FEED_URL || 'https://nfs.faireconomy.media/ff_calendar_thisweek.json', { 'User-Agent': 'ForexCharts calendar' });
+    const events = await get(env.CALENDAR_FEED_URL || 'https://nfs.faireconomy.media/ff_calendar_thisweek.json', { 'User-Agent': 'ChartingPips calendar' });
     const usable = events.filter((e) => e.title && e.country && Number.isFinite(Date.parse(e.date)));
     if (!usable.length) throw new Error('no readable events');
     const impacts = [...new Set(usable.map((e) => e.impact))].join(', ');
@@ -312,7 +312,7 @@ console.log('\nNews (Federal Reserve and ECB feeds need no key; Finnhub and Mark
 if (env.DISABLE_NEWS === '1') console.log('  skip  disabled by DISABLE_NEWS');
 else {
   const text = async (url) => {
-    const response = await fetch(url, { headers: { 'User-Agent': 'ForexCharts news' }, signal: AbortSignal.timeout(15_000) });
+    const response = await fetch(url, { headers: { 'User-Agent': 'ChartingPips news' }, signal: AbortSignal.timeout(15_000) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.text();
   };

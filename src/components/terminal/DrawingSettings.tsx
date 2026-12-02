@@ -12,7 +12,8 @@ import { findSymbol } from '@/lib/market/symbols';
 import { useRuntime } from '@/store/runtime';
 import { useWorkspace } from '@/store/workspace';
 import { Dialog } from '@/components/ui/Dialog';
-import { ColorInput, Row, Select, Toggle } from '@/components/ui/Fields';
+import { ColorOpacityField } from '@/components/ui/ColorPicker';
+import { Row, Select, Toggle } from '@/components/ui/Fields';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu } from '@/components/ui/Menu';
 import { VisibilityTab } from './VisibilityTab';
@@ -54,7 +55,7 @@ function Levels({ drawing, levels, onChange }: { drawing: Drawing; levels: Level
             <Toggle label={`Show level ${level.value}`} checked={level.on} onChange={(on) => set(i, { on })} />
             <input type="number" step="any" aria-label={`Level ${i + 1} value`} className="field !h-8 min-w-0" value={level.value}
               onChange={(e) => e.target.value !== '' && Number.isFinite(Number(e.target.value)) && set(i, { value: Number(e.target.value) })} />
-            <ColorInput label={`Level ${level.value} colour`} value={level.color} onChange={(color) => set(i, { color })} />
+            <ColorOpacityField label={`Level ${level.value} colour`} value={level.color} onChange={(color) => set(i, { color })} />
             <IconButton label={`Delete level ${level.value}`} onClick={() => onChange(levels.filter((_, j) => j !== i))}>
               <Trash2 size={14} />
             </IconButton>
@@ -248,7 +249,7 @@ export function DrawingSettings({ id }: { id: string }) {
               <Toggle label="Use line colour" checked={!look.textStyle.color}
                 onChange={(follow) => text({ color: follow ? '' : drawing.style.color })} />
               <span className="text-mute">same as line</span>
-              <ColorInput label="Text colour" value={look.textStyle.color || drawing.style.color} onChange={(color) => text({ color })} />
+              <ColorOpacityField label="Text colour" value={look.textStyle.color || drawing.style.color} onChange={(color) => text({ color })} />
             </Row>
             {textSize}
             <Row label="Bold"><Toggle checked={look.textStyle.bold} onChange={(bold) => text({ bold })} /></Row>
@@ -276,8 +277,8 @@ export function DrawingSettings({ id }: { id: string }) {
                 onChange={(e) => options({ riskPercent: Math.min(100, Math.max(0, Number(e.target.value))) })} />
             </Row>
             <p className="text-[11px] text-mute">Quantity is risk amount ÷ stop distance, in the market’s quote currency. Convert it if your account uses another currency.</p>
-            <Row label="Target colour"><ColorInput label="Target colour" value={o.targetColor ?? '#22ab94'} onChange={(targetColor) => options({ targetColor })} /></Row>
-            <Row label="Stop colour"><ColorInput label="Stop colour" value={o.stopColor ?? '#f05261'} onChange={(stopColor) => options({ stopColor })} /></Row>
+            <Row label="Target colour"><ColorOpacityField label="Target colour" value={o.targetColor ?? '#22ab94'} onChange={(targetColor) => options({ targetColor })} /></Row>
+            <Row label="Stop colour"><ColorOpacityField label="Stop colour" value={o.stopColor ?? '#f05261'} onChange={(stopColor) => options({ stopColor })} /></Row>
             <Row label="Always show labels"><Toggle checked={Boolean(o.alwaysShowStats)} onChange={(alwaysShowStats) => options({ alwaysShowStats })} /></Row>
           </>
         ) : type === 'sticker' ? (
@@ -297,7 +298,7 @@ export function DrawingSettings({ id }: { id: string }) {
           <>
             {type !== 'gannfan' && type !== 'fibtime' && (
               <Row label={supportsLineStyle(type) ? 'Line colour' : 'Colour'}>
-                <ColorInput label="Line colour" value={drawing.style.color} onChange={(color) => style({ color })} />
+                <ColorOpacityField label="Line colour" value={drawing.style.color} onChange={(color) => style({ color })} />
               </Row>
             )}
             {supportsLineStyle(type) && (
@@ -321,7 +322,8 @@ export function DrawingSettings({ id }: { id: string }) {
                 <Row label="Background"><Toggle checked={Boolean(o.fill)} onChange={(fill) => options({ fill })} /></Row>
                 {!supportsLevels(type) && (
                   <Row label="Background colour">
-                    <ColorInput label="Background colour" value={o.fillColor || drawing.style.color} onChange={(fillColor) => options({ fillColor })} />
+                    <ColorOpacityField label="Background colour" value={o.fillColor || drawing.style.color} onChange={(fillColor) => options({ fillColor })}
+                      opacity={o.fillOpacity ?? 0.12} onOpacity={(fillOpacity) => options({ fillOpacity })} minOpacity={0.02} />
                   </Row>
                 )}
                 <Row label="Background opacity">
@@ -334,7 +336,7 @@ export function DrawingSettings({ id }: { id: string }) {
               <>
                 <Row label="Middle line"><Toggle checked={Boolean(o.middleLine)} onChange={(middleLine) => options({ middleLine })} /></Row>
                 <Row label="Middle line colour">
-                  <ColorInput label="Middle line colour" value={o.middleLineColor || drawing.style.color} onChange={(middleLineColor) => options({ middleLineColor })} />
+                  <ColorOpacityField label="Middle line colour" value={o.middleLineColor || drawing.style.color} onChange={(middleLineColor) => options({ middleLineColor })} />
                 </Row>
                 <Row label="Middle line style">
                   <Select label="Middle line style" value={o.middleLineDash ?? 'dashed'} options={DASHES} onChange={(middleLineDash) => options({ middleLineDash })} />

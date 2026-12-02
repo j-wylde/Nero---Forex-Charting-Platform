@@ -535,7 +535,7 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     assert.equal((await last()).text, 'Supply zone');
     // Tidy up through the screen: delete the template, then the drawings.
     await page.getByRole('toolbar', { name: 'Selected drawing' }).getByRole('button', { name: 'Drawing settings' }).click();
-    await page.getByRole('button', { name: 'Templates' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Templates' }).click();
     await page.getByRole('button', { name: 'Delete template Labelled line' }).click();
     assert.deepEqual((await stored(page)).drawingTemplates, []);
     await page.getByRole('button', { name: 'Ok', exact: true }).click();
@@ -572,6 +572,109 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await dialog.getByRole('button', { name: 'Ok', exact: true }).click();
     assert.equal((await drawings()).length, 1);
     await clear();
+  });
+
+  await step('drawing colours have an opacity slider and percentage field', async () => {
+    await clear();
+    await chooseTool(page, 'Shapes', 'Rectangle');
+    await clickChart(page, 0.3, 0.3);
+    await clickChart(page, 0.5, 0.5);
+    const toolbar = page.getByRole('toolbar', { name: 'Selected drawing' });
+    await toolbar.getByRole('button', { name: 'Colour', exact: true }).click();
+    const group = page.getByRole('group', { name: 'Colour palette' });
+    await group.getByRole('button', { name: '#2962ff' }).click();
+    assert.equal((await last()).style.color, '#2962ff');
+    await group.getByRole('spinbutton', { name: 'Colour opacity percent' }).fill('50');
+    assert.equal((await last()).style.color, '#2962ff80', 'line opacity is kept in the colour');
+    await group.getByRole('slider', { name: 'Colour opacity' }).fill('25');
+    assert.equal((await last()).style.color, '#2962ff40');
+    await shot(page, '56-colour-opacity');
+    // Picking another colour keeps the opacity chosen.
+    await group.getByRole('button', { name: '#f23645' }).click();
+    assert.equal((await last()).style.color, '#f2364540');
+    await page.keyboard.press('Escape');
+    assert.equal(await group.count(), 0);
+    await toolbar.getByRole('button', { name: 'Background colour', exact: true }).click();
+    await page.getByRole('group', { name: 'Background colour palette' }).getByRole('spinbutton', { name: 'Background colour opacity percent' }).fill('40');
+    assert.equal((await last()).options.fillOpacity, 0.4);
+    await page.keyboard.press('Escape');
+    // The same controls are in the settings dialog.
+    await toolbar.getByRole('button', { name: 'Drawing settings' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Line colour', exact: true }).click();
+    await dialog.getByRole('spinbutton', { name: 'Line colour opacity percent' }).fill('80');
+    assert.equal((await last()).style.color, '#f23645cc');
+    await dialog.getByRole('button', { name: 'Ok', exact: true }).click();
+    await clear();
+  });
+
+  await step('the selected tool offers its saved templates, and applies them to the next drawing', async () => {
+    await clear();
+    await chooseTool(page, 'Lines', 'Trend line');
+    await clickChart(page, 0.2, 0.3);
+    await clickChart(page, 0.4, 0.35);
+    const toolbar = page.getByRole('toolbar', { name: 'Selected drawing' });
+    await toolbar.getByRole('button', { name: 'Colour', exact: true }).click();
+    await page.getByRole('group', { name: 'Colour palette' }).getByRole('button', { name: '#089981' }).click();
+    await page.keyboard.press('Escape');
+    await toolbar.getByRole('button', { name: 'Templates' }).click();
+    await page.getByRole('button', { name: 'Save drawing template as…' }).click();
+    await page.getByRole('textbox', { name: 'Template name' }).fill('Green line');
+    await page.keyboard.press('Enter');
+    assert.deepEqual((await stored(page)).drawingTemplates.map((t) => [t.name, t.type, t.style.color]), [['Green line', 'trend', '#089981']]);
+    // A different look for the next line, then the template is chosen while the tool is held.
+    await toolbar.getByRole('button', { name: 'Templates' }).click();
+    await page.getByRole('button', { name: 'Apply default drawing template' }).click();
+    assert.notEqual((await last()).style.color, '#089981', 'the default look was not restored');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Alt+t');
+    const holding = page.getByRole('toolbar', { name: 'Trend line tool' });
+    await holding.getByRole('button', { name: 'Templates' }).click();
+    await shot(page, '57-tool-templates');
+    await page.getByRole('button', { name: 'Apply template Green line' }).click();
+    await clickChart(page, 0.5, 0.6);
+    await clickChart(page, 0.7, 0.65);
+    assert.equal((await last()).style.color, '#089981');
+    // Only this tool's templates are listed.
+    await page.keyboard.press('Escape');
+    await chooseTool(page, 'Shapes', 'Rectangle');
+    await page.getByRole('toolbar', { name: 'Rectangle tool' }).getByRole('button', { name: 'Templates' }).click();
+    assert.equal(await page.getByRole('button', { name: 'Apply template Green line' }).count(), 0);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    // Tidy up through the screen.
+    await page.keyboard.press('Alt+t');
+    await page.getByRole('toolbar', { name: 'Trend line tool' }).getByRole('button', { name: 'Templates' }).click();
+    await page.getByRole('button', { name: 'Delete template Green line' }).click();
+    assert.deepEqual((await stored(page)).drawingTemplates, []);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await clear();
+  });
+
+  await step('double-tapping the chart hides every indicator, and again shows them', async () => {
+    await clear();
+    await page.getByRole('button', { name: 'Indicators' }).click();
+    await page.getByRole('textbox', { name: 'Search indicators' }).fill('RSI');
+    await page.locator('dialog button', { hasText: 'RSI' }).first().click();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    const tallest = () => page.getByTestId('chart').locator('canvas').evaluateAll((list) => Math.max(...list.map((c) => c.getBoundingClientRect().height)));
+    const before = await tallest();
+    const box = await chartBox();
+    await page.mouse.dblclick(box.x + box.width * 0.5, box.y + box.height * 0.2);
+    const chip = page.getByRole('button', { name: 'Indicators hidden' });
+    await chip.waitFor();
+    await page.waitForTimeout(400);
+    assert.ok((await tallest()) > before + 40, `the price pane did not grow: ${before} → ${await tallest()}`);
+    await shot(page, '58-main-chart-only');
+    // Nothing saved changed: the indicator is still on the chart, only set aside.
+    assert.ok((await stored(page)).chart.indicators.every((i) => !i.hidden));
+    await page.mouse.dblclick(box.x + box.width * 0.5, box.y + box.height * 0.2);
+    await chip.waitFor({ state: 'detached' });
+    await page.waitForTimeout(400);
+    assert.ok(Math.abs((await tallest()) - before) < 4, 'the indicator pane did not come back');
+    await page.getByRole('button', { name: 'Indicators hidden' }).count();
+    await page.getByRole('button', { name: /^Remove (?!objects)/ }).first().click();
   });
 
   await step('the market panel drags taller and shows performance and seasonals', async () => {

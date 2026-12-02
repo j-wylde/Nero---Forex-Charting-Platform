@@ -5,7 +5,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { isAlert, MAX_ALERT_LOG, type Alert, type AlertEvent } from '@/lib/alerts/model';
 import type { ChartType } from '@/lib/charttypes/transforms';
 import {
-  appearance, CURSOR_MODES, DRAWING_TYPES, isDrawing, isTemplate, MAX_TEMPLATES, toolDefaults,
+  appearance, CURSOR_MODES, factoryDefaults, DRAWING_TYPES, isDrawing, isTemplate, MAX_TEMPLATES, toolDefaults,
   type CursorMode, type Drawing, type DrawingTemplate, type DrawingType, type ToolStyles, isFavoriteTool, type FavoriteTool,
 } from '@/lib/drawings/model';
 import { allows, DEFAULT_LIMITS, type LimitKey, type Limits } from '@/lib/entitlements';
@@ -193,12 +193,22 @@ export interface WorkspaceState extends PersistedState {
   select(id: string | null): void;
   toggleMagnet(): void;
   toggleFavoriteTool(tool: FavoriteTool): void;
+  /** Puts a starred tool at another place on the favourites toolbar. */
+  moveFavoriteTool(tool: FavoriteTool, toIndex: number): void;
   setFavoriteBar(shown: boolean): void;
   setCursor(cursor: CursorMode): void;
   /** Saves a drawing's look under a name, replacing one of the same name. */
   saveTemplate(drawingId: string, name: string): boolean;
   applyTemplate(drawingId: string, templateId: string): void;
   deleteTemplate(templateId: string): void;
+  /** Saves the look the tool will draw with next, for when no drawing of it is selected. */
+  saveToolTemplate(type: DrawingType, name: string): boolean;
+  /** The next drawing of this tool is made with the template's look. */
+  applyTemplateToTool(type: DrawingType, templateId: string): void;
+  /** Puts the drawing back to the tool's factory look. */
+  applyDefaultTemplate(drawingId: string): void;
+  /** The next drawing of this tool is made with the factory look. */
+  resetToolDefaults(type: DrawingType): void;
   /** Adds a copy of a drawing beside the original and selects it. */
   cloneDrawing(id: string): void;
   /** Draws it above or below the other drawings. */
@@ -680,6 +690,17 @@ export const useWorkspace = create<WorkspaceState>()(
               favoriteBar: had ? s.favoriteBar : true,
             };
           }),
+        moveFavoriteTool: (tool, toIndex) =>
+          set((s) => {
+            const from = s.favoriteTools.indexOf(tool);
+            if (from < 0) return {};
+            const to = Math.min(Math.max(toIndex, 0), s.favoriteTools.length - 1);
+            if (to === from) return {};
+            const next = [...s.favoriteTools];
+            next.splice(from, 1);
+            next.splice(to, 0, tool);
+            return { favoriteTools: next };
+          }),
         setFavoriteBar: (favoriteBar) => set({ favoriteBar }),
         setCursor: (cursor) => set({ cursor, tool: null }),
         saveTemplate: (drawingId, input) => {
@@ -709,6 +730,35 @@ export const useWorkspace = create<WorkspaceState>()(
           // A template saved with words brings them along; one saved without leaves the drawing's own.
           get().updateDrawing(drawingId, { style, textStyle, options, ...(text !== undefined ? { text } : {}) });
         },
+        saveToolTemplate: (type, input) => {
+          const name = input.trim().slice(0, 40);
+          if (!name) return false;
+          const others = get().drawingTemplates.filter((t) => !(t.type === type && t.name === name));
+          if (others.length >= MAX_TEMPLATES) {
+            set({ notice: `Up to ${MAX_TEMPLATES} templates can be saved.` });
+            return false;
+          }
+          const look = structuredClone(toolDefaults(type, get().toolStyles));
+          set({ drawingTemplates: [...others, { ...look, id: uid(), name, type }], notice: `Template “${name}” saved` });
+          return true;
+        },
+        applyTemplateToTool: (type, templateId) => {
+          const template = get().drawingTemplates.find((t) => t.id === templateId);
+          if (!template || template.type !== type) return;
+          const { style, textStyle, options } = structuredClone(template);
+          set((s) => ({ toolStyles: { ...s.toolStyles, [type]: { style, textStyle, options } }, notice: `Template “${template.name}” will be used for the next drawing` }));
+        },
+        applyDefaultTemplate: (drawingId) => {
+          const drawing = symbolDrawings().find((d) => d.id === drawingId);
+          if (!drawing) return;
+          const { style, textStyle, options } = factoryDefaults(drawing.type);
+          get().updateDrawing(drawingId, { style, textStyle, options });
+        },
+        resetToolDefaults: (type) =>
+          set((s) => {
+            const { [type]: _dropped, ...rest } = s.toolStyles;
+            return { toolStyles: rest, notice: 'Default look will be used for the next drawing' };
+          }),
         deleteTemplate: (templateId) =>
           set((s) => ({ drawingTemplates: s.drawingTemplates.filter((t) => t.id !== templateId) })),
         cloneDrawing: (id) => {

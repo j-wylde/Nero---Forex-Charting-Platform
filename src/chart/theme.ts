@@ -15,6 +15,9 @@ export const CHART_THEMES: Record<'dark' | 'light', ChartColors> = {
 };
 
 export function withAlpha(hex: string, alpha: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+  const m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(hex.trim());
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const own = m[2] ? parseInt(m[2], 16) / 255 : 1;
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.round(alpha * own * 1000) / 1000})`;
 }

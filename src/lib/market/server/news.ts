@@ -24,7 +24,7 @@ async function download(provider: NewsProviderId, url: string, init: RequestInit
   try {
     response = await fetch(url, {
       ...init, cache: 'no-store', signal: AbortSignal.timeout(12_000),
-      headers: { 'User-Agent': 'ForexCharts news', ...init.headers },
+      headers: { 'User-Agent': 'ChartingPips news', ...init.headers },
     });
   } catch {
     // The address is left out: Marketaux carries its token in the query.

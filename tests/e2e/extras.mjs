@@ -248,6 +248,26 @@ export async function chartExtras({ open, step: run, shot, stored, expectStatus,
     assert.deepEqual((await stored(page)).favoriteTools, ['trend', 'hray', 'channel']);
     assert.equal(await bar.getByRole('button', { name: /^Favourite tool: / }).count(), 3);
 
+    // Each starred tool can be dragged to another place on the bar, and the order is kept.
+    const order = () => bar.getByRole('button', { name: /^Favourite tool: / }).evaluateAll((list) => list.map((b) => b.dataset.favoriteTool));
+    const channel = await bar.getByRole('button', { name: 'Favourite tool: Parallel channel' }).boundingBox();
+    const trendLine = await bar.getByRole('button', { name: 'Favourite tool: Trend line' }).boundingBox();
+    await page.mouse.move(channel.x + channel.width / 2, channel.y + channel.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(trendLine.x + 6, trendLine.y + trendLine.height / 2, { steps: 12 });
+    await page.mouse.up();
+    assert.deepEqual(await order(), ['channel', 'trend', 'hray']);
+    assert.deepEqual((await stored(page)).favoriteTools, ['channel', 'trend', 'hray']);
+    // Dropping it was not a choice of the tool.
+    assert.equal(await page.getByRole('toolbar', { name: 'Parallel channel tool' }).count(), 0);
+    assert.equal(await bar.getByRole('button', { name: 'Favourite tool: Parallel channel' }).getAttribute('aria-pressed'), 'false');
+    // The keyboard does the same: Alt with an arrow key moves the focused tool.
+    await bar.getByRole('button', { name: 'Favourite tool: Parallel channel' }).focus();
+    await page.keyboard.press('Alt+ArrowRight');
+    await page.keyboard.press('Alt+ArrowRight');
+    assert.deepEqual((await stored(page)).favoriteTools, ['trend', 'hray', 'channel']);
+    await page.keyboard.press('Escape');
+
     const before = (await drawings()).length;
     await bar.getByRole('button', { name: 'Favourite tool: Horizontal ray' }).click();
     await clickChart(page, 0.45, 0.36);

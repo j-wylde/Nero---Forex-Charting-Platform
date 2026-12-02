@@ -229,7 +229,7 @@ export function AlertDialog({ draft }: { draft: Alert }) {
             <input type="url" className="field" placeholder="https://" value={alert.notify.webhookUrl} onChange={(e) => notify({ webhookUrl: e.target.value })} />
           </label>
           <p className="mt-2 text-[11px] text-mute">
-            Alerts are checked by this browser, so keep ForexCharts open in a tab. Watching a market that is not on screen
+            Alerts are checked by this browser, so keep ChartingPips open in a tab. Watching a market that is not on screen
             uses extra requests from a metered data source.
           </p>
           {error && <p role="alert" className="text-down">{error}</p>}

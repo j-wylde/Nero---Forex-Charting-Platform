@@ -13,6 +13,8 @@ import { useRuntime } from '@/store/runtime';
 import { useWorkspace } from '@/store/workspace';
 import { IconButton } from '@/components/ui/IconButton';
 import { useDraggable } from '@/components/ui/useDraggable';
+import { ColorOpacityField } from '@/components/ui/ColorPicker';
+import { DrawingTemplatesMenu } from './DrawingTemplatesMenu';
 
 const ICON = { size: 19, strokeWidth: 1.6 } as const;
 
@@ -44,15 +46,15 @@ export function DrawingEditor() {
       </button>
       <span className="pr-1.5 text-xs text-mute select-none">{DRAWING_META[type].label}</span>
       {coloured && (
-        <input type="color" aria-label="Colour" data-tip="Colour" className="h-7 w-8 cursor-pointer rounded bg-transparent"
-          value={drawing.style.color} onChange={(e) => style({ color: e.target.value })} />
+        <ColorOpacityField label="Colour" value={drawing.style.color} onChange={(color) => style({ color })} />
       )}
       {supportsFill(type) && !supportsLevels(type) && (
-        <label data-tip="Background colour" className="flex h-8 cursor-pointer items-center gap-0.5 rounded px-1 hover:bg-hover">
+        <span className="flex h-8 items-center gap-0.5 rounded px-1">
           <PaintBucket {...ICON} aria-hidden />
-          <input type="color" aria-label="Background colour" className="size-6 cursor-pointer rounded bg-transparent"
-            value={look.options.fillColor || drawing.style.color} onChange={(e) => options({ fill: true, fillColor: e.target.value })} />
-        </label>
+          <ColorOpacityField label="Background colour" value={look.options.fillColor || drawing.style.color}
+            onChange={(fillColor) => options({ fill: true, fillColor })}
+            opacity={look.options.fillOpacity ?? 0.12} onOpacity={(fillOpacity) => options({ fill: true, fillOpacity })} minOpacity={0.02} />
+        </span>
       )}
       {lined && (
         <>
@@ -89,6 +91,7 @@ export function DrawingEditor() {
           <BellPlus {...ICON} />
         </IconButton>
       )}
+      <DrawingTemplatesMenu type={type} drawingId={drawing.id} />
       <IconButton label="Drawing settings" onClick={() => settings('style')}><Settings2 {...ICON} /></IconButton>
       <IconButton label={drawing.locked ? 'Unlock' : 'Lock'} active={drawing.locked}
         onClick={() => updateDrawing(drawing.id, { locked: !drawing.locked })}>

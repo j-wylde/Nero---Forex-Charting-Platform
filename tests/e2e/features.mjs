@@ -31,10 +31,16 @@ export async function newFeatures({ open, step: run, shot, stored, expectStatus,
   holdClock(true);
   await page.waitForTimeout(1200);
 
+  const setColour = async (hex) => {
+    await toolbar().getByRole('button', { name: 'Colour', exact: true }).click();
+    await page.getByLabel('Colour custom', { exact: true }).fill(hex);
+    await page.keyboard.press('Escape');
+  };
+
   await step('each drawing tool keeps its own style', async () => {
     await trend(0.2);
     const original = (await last()).style.color;
-    await toolbar().getByLabel('Colour', { exact: true }).fill('#ff9800');
+    await setColour('#ff9800');
     await page.keyboard.press('Escape');
     await chooseTool(page, 'Shapes', 'Rectangle');
     await clickChart(page, 0.38, 0.12);
@@ -42,7 +48,7 @@ export async function newFeatures({ open, step: run, shot, stored, expectStatus,
     const rect = await last();
     assert.equal(rect.type, 'rect');
     assert.notEqual(rect.style.color, '#ff9800', 'rectangle took the trend line colour');
-    await toolbar().getByLabel('Colour', { exact: true }).fill('#9c27b0');
+    await setColour('#9c27b0');
     await page.keyboard.press('Escape');
     await trend(0.42);
     assert.equal((await last()).style.color, '#ff9800', 'trend line forgot its own colour');

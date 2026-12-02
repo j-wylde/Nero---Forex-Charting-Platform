@@ -105,7 +105,7 @@ export function TopBar() {
       <span className="mr-1.5 flex shrink-0 items-center gap-2 text-[15px] font-semibold">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icon.svg" alt="" width={28} height={28} />
-        <span className="hidden 2xl:inline">ForexCharts</span>
+        <span className="hidden 2xl:inline">ChartingPips</span>
       </span>
       <button type="button" onClick={() => open('search')} aria-label="Search symbols" title="Search symbols (Ctrl+K)"
         className="touch-target flex shrink-0 items-center gap-2 !rounded-full bg-hover pr-4 pl-3 font-bold hover:brightness-110">

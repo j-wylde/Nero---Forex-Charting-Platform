@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Eye } from 'lucide-react';
 import { chartTone } from '@/chart/appearance';
 import { ChartController, type ChartConfig } from '@/chart/ChartController';
 import { ChartFeed } from '@/lib/feed/ChartFeed';
@@ -17,6 +18,8 @@ import { useReplay } from '@/store/replay';
 import { paneDocument, useWorkspace } from '@/store/workspace';
 import { AlertOverlay } from './AlertOverlay';
 import { DrawingEditor } from './DrawingEditor';
+import { DrawingTemplatesMenu } from './DrawingTemplatesMenu';
+import { DRAWING_META } from '@/lib/drawings/model';
 import { Legend } from './Legend';
 import { PriceAxisAdd } from './PriceAxisAdd';
 import { StatusOverlay } from './StatusBadge';
@@ -51,7 +54,23 @@ export function ChartPane({ index }: { index: number }) {
   const picking = useReplay((s) => s.status === 'picking');
   const alerts = useWorkspace((s) => s.alerts);
 
-  const { symbol, timeframe, chartType, indicators, settings } = chart;
+  const { symbol, timeframe, chartType, settings } = chart;
+  // Double-tapping the chart sets every indicator aside, so the price chart has the whole pane.
+  // It is a view setting of this pane only: nothing saved changes, and a second double-tap brings them back.
+  const [focused, setFocused] = useState(false);
+  const indicators = useMemo(
+    () => (focused ? chart.indicators.map((i) => (i.hidden ? i : { ...i, hidden: true })) : chart.indicators),
+    [chart.indicators, focused],
+  );
+  const hasStudies = chart.indicators.length + chart.scripts.length > 0;
+  const lastTap = useRef({ at: 0, x: 0, y: 0 });
+  const studyCount = chart.indicators.length + chart.scripts.length;
+  // Adding a study means the person wants to see it.
+  const studies = useRef(studyCount);
+  useEffect(() => {
+    if (studyCount > studies.current) setFocused(false);
+    studies.current = studyCount;
+  }, [studyCount]);
   const { canvas } = settings;
   const tone = chartTone(theme, canvas);
   const market = useMarket(symbol);
@@ -155,12 +174,12 @@ export function ChartPane({ index }: { index: number }) {
   useEffect(() => {
     const items = chart.scripts.flatMap((instance) => {
       const script = library.find((s) => s.id === instance.scriptId);
-      return script && !instance.hidden ? [{ uid: instance.uid, source: script.source, inputs: instance.inputs }] : [];
+      return script && !instance.hidden && !focused ? [{ uid: instance.uid, source: script.source, inputs: instance.inputs }] : [];
     });
     scripts.current?.configure(items, {
       symbol, timeframe, precision: market.precision, forexDay: market.category !== 'crypto' && market.category !== 'synthetics',
     });
-  }, [chart.scripts, library, symbol, timeframe, market]);
+  }, [chart.scripts, library, symbol, timeframe, market, focused]);
 
   useEffect(() => {
     const view = controller.current!;
@@ -232,6 +251,17 @@ export function ChartPane({ index }: { index: number }) {
   }, [symbol, timeframe, replaying, index]);
 
   const activate = () => useWorkspace.getState().setActivePane(index);
+  const toggleFocus = () => { if (!tool && !picking && !zooming && (focused || hasStudies)) setFocused((v) => !v); };
+  // Browsers do not send a double click for a double tap on a surface that handles touch itself.
+  const tap = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'touch') return;
+    const now = Date.now();
+    const last = lastTap.current;
+    if (now - last.at < 320 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 30) {
+      lastTap.current = { at: 0, x: 0, y: 0 };
+      toggleFocus();
+    } else lastTap.current = { at: now, x: e.clientX, y: e.clientY };
+  };
 
   return (
     <section
@@ -246,14 +276,27 @@ export function ChartPane({ index }: { index: number }) {
       onFocusCapture={activate}
       className={`relative min-h-0 min-w-0 overflow-hidden bg-panel text-ink ${multiple ? `border ${active ? 'border-accent' : 'border-transparent'}` : ''}`}
     >
-      <div ref={host} data-testid="chart" data-price-surface className={`absolute inset-0 touch-none ${picking ? '!cursor-crosshair [&_*]:!cursor-crosshair' : ''}`} />
+      <div ref={host} data-testid="chart" data-price-surface onDoubleClick={toggleFocus} onPointerUp={tap} className={`absolute inset-0 touch-none ${picking ? '!cursor-crosshair [&_*]:!cursor-crosshair' : ''}`} />
       {!picking && !tool && !zooming && (
         <PriceAxisAdd area={area} view={controller} symbol={symbol} replaying={replaying} />
       )}
       <Legend pane={index} />
+      {focused && (
+        <button type="button" onClick={() => setFocused(false)} data-tip="Show indicators again (or double-tap the chart)"
+          className="absolute bottom-8 left-2 z-10 flex h-7 cursor-pointer items-center gap-1.5 rounded border border-line bg-raised/90 px-2 text-xs text-mute hover:text-ink">
+          <Eye size={14} strokeWidth={1.6} aria-hidden /> Indicators hidden
+        </button>
+      )}
       <AlertOverlay view={controller} symbol={symbol} />
       <StatusOverlay pane={index} />
       {active && <DrawingEditor />}
+      {active && tool && !picking && (
+        <div role="toolbar" aria-label={`${DRAWING_META[tool].label} tool`}
+          className="anim-fade absolute inset-x-0 top-1.5 z-20 mx-auto flex w-max items-center gap-1 rounded-lg border border-line bg-raised p-1 pl-2.5 shadow-lg shadow-black/25">
+          <span className="pr-1 text-xs text-mute select-none">{DRAWING_META[tool].label}</span>
+          <DrawingTemplatesMenu type={tool} variant="text" />
+        </div>
+      )}
     </section>
   );
 }

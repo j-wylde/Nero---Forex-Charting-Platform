@@ -1,4 +1,4 @@
-# ForexCharts
+# ChartingPips
 
 A charting terminal for forex, metals, indices, commodities, crypto, stocks and ETFs, built with Next.js, React, TypeScript, Tailwind CSS, Zustand, TanStack Query, TradingView Lightweight Charts™ and Supabase.
 

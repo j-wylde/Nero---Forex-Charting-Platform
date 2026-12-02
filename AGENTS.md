@@ -10,4 +10,4 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## User script runtime security exception
 
-PineTS 0.14.0 is the authorized native Pine runtime for this personal project. Its verified native-Pine compiler emits generated JavaScript and uses `Function` internally; only native `//@version=5` / `//@version=6` source may reach this path. Keep PineTS execution inside the disposable, hard-time-limited Web Worker and configure PineTS loop/deadline limits. Never enable PineTS `trustedJavaScript`, accept callbacks/markerless JavaScript, or run user scripts on the UI/main thread. Do not remove the Worker timeout.
+PineTS (pinned 0.13.1) is the authorized native Pine runtime for this personal project. Its verified native-Pine compiler emits generated JavaScript and uses `Function` internally; only native `//@version=5` / `//@version=6` source may reach this path. Keep PineTS execution inside the disposable, hard-time-limited Web Worker and configure PineTS loop/deadline limits. Never enable PineTS `trustedJavaScript`, accept callbacks/markerless JavaScript, or run user scripts on the UI/main thread. Do not remove the Worker timeout.

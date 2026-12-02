@@ -16,7 +16,7 @@ async function download(now: number) {
   try {
     response = await fetch(process.env.CALENDAR_FEED_URL || DEFAULT_URL, {
       cache: 'no-store',
-      headers: { Accept: 'application/json', 'User-Agent': 'ForexCharts calendar' },
+      headers: { Accept: 'application/json', 'User-Agent': 'ChartingPips calendar' },
       signal: AbortSignal.timeout(12_000),
     });
   } catch {

@@ -6,7 +6,7 @@ import { chartColors } from '@/chart/appearance';
 import { lineValueAt } from '@/lib/alerts/engine';
 import { clipSegment, extendSides } from '@/lib/drawings/geometry';
 import {
-  appearance, createDrawing, DRAWING_META, DRAWING_TYPES, factoryLevels, isDrawing, isFavoriteTool, MAX_FREE_POINTS,
+  appearance, createDrawing, DRAWING_META, DRAWING_TYPES, factoryDefaults, factoryLevels, isDrawing, isFavoriteTool, MAX_FREE_POINTS,
   moveHandle, positionOutcome, supportsText, toolDefaults, type Anchor, type Drawing, type DrawingType,
 } from '@/lib/drawings/model';
 import { patternRatios } from '@/lib/drawings/patterns';
@@ -320,6 +320,61 @@ describe('workspace drawing functions', () => {
     state().saveTemplate(plain.id, 'Plain');
     state().applyTemplate(c.id, state().drawingTemplates[0].id);
     expect(list().find((d) => d.id === c.id)?.text).toBe('Keep me');
+  });
+
+  it('paints lines and fills with the opacity chosen in the colour', () => {
+    const line = { ...createDrawing('trend', CLICKS.slice(0, 2)), style: { color: '#2962ff80', width: 2 as const, dash: 'solid' as const } };
+    const strokes: string[] = [];
+    const { ctx } = recorder();
+    const spy = new Proxy(ctx, {
+      set(target, key, value) { if (key === 'strokeStyle') strokes.push(String(value)); (target as unknown as Record<string, unknown>)[key as string] = value; return true; },
+    });
+    drawShape(spy, line, view, colors, false);
+    expect(strokes).toContain('#2962ff80');
+    const fills: string[] = [];
+    const box = { ...createDrawing('rect', CLICKS.slice(0, 2)), options: { fill: true, fillColor: '#ff000080', fillOpacity: 0.5 } };
+    drawShape(new Proxy(recorder().ctx, {
+      set(target, key, value) { if (key === 'fillStyle') fills.push(String(value)); (target as unknown as Record<string, unknown>)[key as string] = value; return true; },
+    }), box, view, colors, false);
+    expect(fills).toContain('rgba(255,0,0,0.251)');
+  });
+
+  it('puts a favourited tool in another place on the toolbar', () => {
+    useWorkspace.setState({ favoriteTools: ['rect', 'brush', 'fib'] });
+    state().moveFavoriteTool('fib', 0);
+    expect(state().favoriteTools).toEqual(['fib', 'rect', 'brush']);
+    state().moveFavoriteTool('fib', 99);
+    expect(state().favoriteTools).toEqual(['rect', 'brush', 'fib']);
+    state().moveFavoriteTool('brush', -4);
+    expect(state().favoriteTools).toEqual(['brush', 'rect', 'fib']);
+    state().moveFavoriteTool('trend', 0);
+    expect(state().favoriteTools).toEqual(['brush', 'rect', 'fib']);
+    // The order is what is saved and restored.
+    expect(sanitizePersisted({ favoriteTools: state().favoriteTools }).favoriteTools).toEqual(['brush', 'rect', 'fib']);
+  });
+
+  it('applies saved templates to the next drawing of a tool and to a selected drawing', () => {
+    useWorkspace.setState({ toolStyles: {}, drawingTemplates: [] });
+    state().applyTemplateToTool('rect', 'missing');
+    expect(state().toolStyles.rect).toBeUndefined();
+    useWorkspace.setState({ toolStyles: { rect: { ...toolDefaults('rect'), style: { color: '#123456', width: 2, dash: 'dotted' } } } });
+    expect(state().saveToolTemplate('rect', ' Zone ')).toBe(true);
+    expect(state().saveToolTemplate('rect', '   ')).toBe(false);
+    const [saved] = state().drawingTemplates;
+    expect(saved).toMatchObject({ name: 'Zone', type: 'rect', style: { color: '#123456', width: 2, dash: 'dotted' } });
+    state().resetToolDefaults('rect');
+    expect(state().toolStyles.rect).toBeUndefined();
+    state().applyTemplateToTool('rect', saved.id);
+    expect(state().toolStyles.rect?.style.color).toBe('#123456');
+    // A template of another tool is not applied.
+    state().applyTemplateToTool('trend', saved.id);
+    expect(state().toolStyles.trend).toBeUndefined();
+    // The factory look comes back for a drawing.
+    const a = createDrawing('rect', CLICKS.slice(0, 2));
+    state().commitDrawings([a]);
+    state().updateDrawing(a.id, { style: { color: '#ff0000', width: 4, dash: 'dashed' } });
+    state().applyDefaultTemplate(a.id);
+    expect(list()[0].style).toEqual(factoryDefaults('rect').style);
   });
 
   it('restores the new settings and rejects bad ones', () => {

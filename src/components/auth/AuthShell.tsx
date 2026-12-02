@@ -7,7 +7,7 @@ export function AuthShell({ title, children }: { title: string; children: ReactN
       <div className="w-full max-w-sm rounded-md border border-line bg-panel p-6">
         <p className="mb-4 flex items-center gap-2 font-semibold">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icon.svg" alt="" width={22} height={22} /> ForexCharts
+          <img src="/icon.svg" alt="" width={22} height={22} /> ChartingPips
         </p>
         <h1 className="mb-4 text-xl font-semibold">{title}</h1>
         {children}

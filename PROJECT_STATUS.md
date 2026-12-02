@@ -1,5 +1,7 @@
 # Project status
 
+Product name: **ChartingPips** (formerly ForexCharts; stored keys keep the old prefix, see HANDOFF).
+
 Updated 2 December 2026. Current work and test state: [HANDOFF.md](HANDOFF.md). Outstanding work: [TODO.md](TODO.md).
 
 **Not launch ready.** See "Before a public launch" below.
@@ -30,9 +32,9 @@ Twelve Data and OANDA were removed at the owner's request. Dukascopy was discuss
 |---|---|
 | Markets | 99 built-in markets (152 broker listings) plus broker search; broker chosen per chart |
 | Chart | 12 chart types, 1s–12M and custom intervals, history paging, live updates, reconnection, status label, log and percent scales, countdown, bid/ask, session separators, time zones, date ranges, colours, optional animations |
-| Drawings | 40 tools: lines, channel, Fibonacci, Gann fan, harmonic and Elliott patterns, positions, measure, brush, shapes, text, marks, stickers. Settings (style, text, coordinates, levels), templates, favourites toolbar, cursor modes including eraser, magnet, stay-in-drawing, lock all, right-click menu, price and time axis labels, per-interval visibility, arrow-key moving, object tree and data window (side panel and bottom panel), undo/redo |
+| Drawings | 40 tools: lines, channel, Fibonacci, Gann fan, harmonic and Elliott patterns, positions, measure, brush, shapes, text, marks, stickers. Settings (style, text, coordinates, levels), colour opacity, templates per tool (menu on the selected drawing and on the held tool), reorderable favourites toolbar, double-tap the chart to hide indicators, cursor modes including eraser, magnet, stay-in-drawing, lock all, right-click menu, price and time axis labels, per-interval visibility, arrow-key moving, object tree and data window (side panel and bottom panel), undo/redo |
 | Input | Cursors say what a click does: resize arrows on box handles and sides, move arrow on a drawing, pointer on clickable rows and locked drawings, up-down arrow on alert lines, resize arrows on panel and pane dividers, closed hand only while panning the chart. Draggable dialogs and replay bar (move cursor on their grip), keyboard shortcuts with help dialog, type a number to change interval, tooltips |
-| Tests | 440 unit, broker, feed, sync, news and database tests; 77 Chromium browser steps against local stand-ins (passed 2 December) |
+| Tests | 460 unit, broker, feed, sync, news and database tests; 80 Chromium browser steps against local stand-ins (passed 2 December) |
 | Indicators | 36, including TDI, Ichimoku, Supertrend, VWAP, period levels, fair value gaps, kill zones |
 | Layouts | 1, 2, 3, 4, 6 or 8 charts with optional sync; saved layouts |
 | Watchlist | Several lists, sections, drag to reorder, columns, sort, import, export, copy |

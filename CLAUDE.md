@@ -1,4 +1,4 @@
-# ForexCharts: instructions for every Claude account
+# ChartingPips: instructions for every Claude account
 
 @AGENTS.md
 

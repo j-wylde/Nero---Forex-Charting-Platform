@@ -456,7 +456,7 @@ export class ChartController {
         background: { color: c.background }, textColor: c.text, fontSize: 12,
         fontFamily: '"IBM Plex Sans Variable", system-ui, sans-serif',
         attributionLogo: true,
-        panes: { separatorColor: c.border, separatorHoverColor: withAlpha(c.accent, 0.25) },
+        panes: { separatorColor: '#000000', separatorHoverColor: withAlpha(c.accent, 0.25) },
       },
       grid: {
         vertLines: { color: c.grid, visible: grid },
