@@ -114,7 +114,7 @@ export class AlertLines {
     this.release();
     const local = event.clientY - this.element.getBoundingClientRect().top;
     this.drag = { id, pointerId: event.pointerId, offset: local - y, startY: local, price: null };
-    this.element.style.cursor = 'grabbing';
+    this.element.style.cursor = 'ns-resize';
     this.host.hold(true);
     window.addEventListener('pointermove', this.move);
     window.addEventListener('pointerup', this.up);
@@ -195,7 +195,7 @@ export class AlertLines {
 
   private hover = (event: PointerEvent) => {
     if (this.drag || !this.host.free()) return;
-    if (this.at(...this.local(event), event.pointerType)) this.element.style.cursor = 'grab';
+    if (this.at(...this.local(event), event.pointerType)) this.element.style.cursor = 'ns-resize';
   };
 
   private doubleClick = (event: MouseEvent) => {
@@ -216,7 +216,7 @@ export class AlertLines {
     if (raw === null || !Number.isFinite(raw)) return;
     const factor = 10 ** this.host.precision();
     drag.price = Math.round(raw * factor) / factor;
-    this.element.style.cursor = 'grabbing';
+    this.element.style.cursor = 'ns-resize';
     this.sync();
   };
 

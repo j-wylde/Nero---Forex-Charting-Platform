@@ -35,11 +35,11 @@ export function DrawingEditor() {
   return (
     <div ref={ref} role="toolbar" aria-label="Selected drawing" style={placement}
       {...handle}
-      className={`anim-pop absolute z-20 flex w-max max-w-[calc(100%-1rem)] cursor-grab flex-wrap items-center gap-1 rounded-lg border border-line bg-raised p-1 shadow-xl shadow-black/25 active:cursor-grabbing ${
+      className={`anim-pop absolute z-20 flex w-max max-w-[calc(100%-1rem)] flex-wrap items-center gap-1 rounded-lg border border-line bg-raised p-1 shadow-xl shadow-black/25 ${
         placement ? '' : 'right-20 bottom-8'
       }`}>
       <button type="button" data-drag-handle aria-label="Move toolbar (drag, or use the arrow keys)"
-        className="flex h-7 w-4 cursor-grab touch-none items-center justify-center text-mute hover:text-ink active:cursor-grabbing">
+        className="flex h-7 w-4 cursor-move touch-none items-center justify-center text-mute hover:text-ink">
         <GripVertical {...ICON} />
       </button>
       <span className="pr-1.5 text-xs text-mute select-none">{DRAWING_META[type].label}</span>

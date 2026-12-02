@@ -11,6 +11,7 @@ import { useMarket } from '@/store/markets';
 import { DETAILS_HEIGHT, useWorkspace } from '@/store/workspace';
 import { SymbolIcon } from '@/components/icons/SymbolIcon';
 import { SymbolInsights } from '@/components/market/SymbolInsights';
+import { NewsCard } from '@/components/news/NewsCard';
 import { ResizeHandle } from './ResizeHandle';
 
 /** Room the watchlist above always keeps. */
@@ -71,6 +72,7 @@ export function SymbolSummary() {
             : !quotes.dataUpdatedAt || state === 'unknown' ? 'Market hours: check the live feed'
             : state === 'open' ? 'Market open (regular hours)' : 'Market closed')}
         </p>
+        <NewsCard symbol={symbol} />
         <SymbolInsights symbol={symbol} price={quote?.price ?? null} />
       </div>
     </section>

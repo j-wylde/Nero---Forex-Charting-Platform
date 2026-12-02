@@ -88,20 +88,10 @@ body {
     cursor: pointer;
   }
   input[type='range']:not(:disabled) {
-    cursor: grab;
-  }
-  input[type='range']:not(:disabled):active {
-    cursor: grabbing;
+    cursor: pointer;
   }
 }
 
-/* The chart library draws its own dividers between indicator panes, with an inline cursor. */
-[data-price-surface] [style*='cursor: row-resize'] {
-  cursor: grab !important;
-}
-[data-price-surface] [style*='cursor: row-resize']:active {
-  cursor: grabbing !important;
-}
 
 :focus-visible {
   outline: 2px solid var(--accent);
@@ -254,7 +244,7 @@ html[data-motion='off'] dialog::backdrop {
   border-radius: 50%;
   background: var(--raised, #fff);
   pointer-events: auto;
-  cursor: grab;
+  cursor: pointer;
 }
 .dual-range::-moz-range-thumb {
   width: 10px;
@@ -263,16 +253,10 @@ html[data-motion='off'] dialog::backdrop {
   border-radius: 50%;
   background: var(--raised, #fff);
   pointer-events: auto;
-  cursor: grab;
+  cursor: pointer;
 }
 .dual-range::-moz-range-track {
   background: transparent;
-}
-.dual-range:active::-webkit-slider-thumb {
-  cursor: grabbing;
-}
-.dual-range:active::-moz-range-thumb {
-  cursor: grabbing;
 }
 .dual-range:disabled::-webkit-slider-thumb {
   cursor: default;

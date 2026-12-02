@@ -1,7 +1,7 @@
 import type { IChartApi, ISeriesApi, ISeriesPrimitiveAxisView, Logical, SeriesType } from 'lightweight-charts';
 import { indexToTime, timeToIndex, type Point } from '@/lib/drawings/geometry';
 import {
-  appearance, createDrawing, DRAWING_META, isPosition, MAX_FREE_POINTS, moveHandle, toolDefaults,
+  appearance, createDrawing, DRAWING_META, isBox, isPosition, MAX_FREE_POINTS, moveHandle, POSITION_WIDTH_HANDLE, toolDefaults,
   type Anchor, type CursorMode, type Drawing, type DrawingType, type ToolStyles,
 } from '@/lib/drawings/model';
 import type { TextBox } from '@/lib/drawings/text';
@@ -90,6 +90,8 @@ const IDLE: DrawingState = {
 export class DrawingLayer {
   private state: DrawingState = IDLE;
   private hovered: string | null = null;
+  /** The handle of the selected drawing under the pointer, if any. */
+  private hoveredHandle: number | null = null;
   private textBoxes = new Map<string, TextBox | null>();
   private pending: Anchor[] = [];
   private hover: Anchor | null = null;
@@ -176,8 +178,9 @@ export class DrawingLayer {
   }
 
   /**
-   * An open hand over a drawing that can be dragged, a closed one while it or
-   * the chart is dragged, and otherwise the chosen pointer.
+   * The pointer says what a click or drag would do: a resize arrow over a handle,
+   * a four-way arrow over a drawing that can be moved, a closed hand only while the
+   * chart itself is dragged, the crosshair while placing, and otherwise the chosen pointer.
    */
   setCursor() {
     this.element.style.cursor = this.cursorNow();
@@ -186,15 +189,43 @@ export class DrawingLayer {
   private cursorNow(): string {
     const { tool, zooming, locked, drawings } = this.state;
     const pointer = this.host.cursor();
-    if (this.drag || this.panning) return 'grabbing';
+    if (this.drag) return this.drag.handle === null ? 'move' : this.handleCursor(this.drag.original, this.drag.handle);
+    if (this.panning) return 'grabbing';
     if (tool || zooming) return 'crosshair';
     if (pointer === 'eraser') return ERASER;
     if (this.hovered !== null) {
       const over = drawings.find((d) => d.id === this.hovered);
-      // A locked drawing can still be clicked, to select it.
-      if (over) return over.locked || locked ? 'pointer' : 'grab';
+      if (over) {
+        // A locked drawing can still be clicked, to select it.
+        if (over.locked || locked) return 'pointer';
+        return this.hoveredHandle === null ? 'move' : this.handleCursor(over, this.hoveredHandle);
+      }
     }
     return pointer === 'cross' ? 'crosshair' : 'default';
+  }
+
+  /** The arrow that matches the way a handle resizes its drawing. */
+  private handleCursor(drawing: Drawing, handle: number): string {
+    if (DRAWING_META[drawing.type].mode === 'free') return 'move';
+    if (isBox(drawing.type)) {
+      if (handle > 5) return 'ew-resize';
+      if (handle > 3) return 'ns-resize';
+      // A corner leans with the diagonal it sits on.
+      const view = this.projection();
+      const corner = view && handlePoints(drawing, view)[handle];
+      const [a, b] = drawing.points.map((point) => view?.toPoint(point));
+      if (!corner || !a || !b) return 'nwse-resize';
+      const dx = Math.sign(corner.x - (a.x + b.x) / 2);
+      const dy = Math.sign(corner.y - (a.y + b.y) / 2);
+      return dx * dy >= 0 ? 'nwse-resize' : 'nesw-resize';
+    }
+    if (isPosition(drawing.type)) {
+      if (handle === POSITION_WIDTH_HANDLE) return 'ew-resize';
+      return handle === 0 ? 'move' : 'ns-resize';
+    }
+    if (drawing.type === 'hline') return 'ns-resize';
+    if (drawing.type === 'vline') return 'ew-resize';
+    return 'move';
   }
 
   paint(ctx: CanvasRenderingContext2D, width: number, height: number) {
@@ -517,6 +548,7 @@ export class DrawingLayer {
     }
     if (this.host.cursor() === 'eraser' && !this.state.zooming) {
       this.hovered = null;
+      this.hoveredHandle = null;
       this.setCursor();
       if (this.erasing) this.erase(point, event.pointerType);
       return;
@@ -526,9 +558,11 @@ export class DrawingLayer {
         this.panning ||= Math.hypot(point.x - this.panFrom.x, point.y - this.panFrom.y) > 3;
         if (this.panning) return this.setCursor();
       }
-      const id = this.target(point, event.pointerType)?.drawing.id ?? null;
+      const hit = this.target(point, event.pointerType);
+      const id = hit?.drawing.id ?? null;
       const changed = id !== this.hovered;
       this.hovered = id;
+      this.hoveredHandle = hit?.handle ?? null;
       this.setCursor();
       if (changed) this.host.refresh();
       return;
@@ -549,6 +583,7 @@ export class DrawingLayer {
   private leave = () => {
     if (this.drag || this.hovered === null) return;
     this.hovered = null;
+    this.hoveredHandle = null;
     this.setCursor();
     this.host.refresh();
   };

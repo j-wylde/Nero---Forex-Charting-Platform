@@ -73,8 +73,8 @@ export interface Layout {
   updatedAt: number;
 }
 
-export type RightTab = 'watchlist' | 'alerts' | 'objects' | 'calendar' | 'details';
-const RIGHT_TABS: RightTab[] = ['watchlist', 'alerts', 'objects', 'calendar', 'details'];
+export type RightTab = 'watchlist' | 'alerts' | 'objects' | 'calendar' | 'news' | 'details';
+const RIGHT_TABS: RightTab[] = ['watchlist', 'alerts', 'objects', 'calendar', 'news', 'details'];
 export type BottomTab = 'data' | 'objects' | 'alerts' | 'journal' | 'editor' | 'tester';
 const BOTTOM_TABS: BottomTab[] = ['data', 'objects', 'alerts', 'journal', 'editor', 'tester'];
 
@@ -693,7 +693,10 @@ export const useWorkspace = create<WorkspaceState>()(
           }
           const look = structuredClone(appearance(drawing));
           set({
-            drawingTemplates: [...others, { ...look, id: uid(), name, type: drawing.type }],
+            drawingTemplates: [
+              ...others,
+              { ...look, id: uid(), name, type: drawing.type, ...(drawing.text ? { text: drawing.text } : {}) },
+            ],
             notice: `Template “${name}” saved`,
           });
           return true;
@@ -702,8 +705,9 @@ export const useWorkspace = create<WorkspaceState>()(
           const template = get().drawingTemplates.find((t) => t.id === templateId);
           const drawing = symbolDrawings().find((d) => d.id === drawingId);
           if (!template || drawing?.type !== template.type) return;
-          const { style, textStyle, options } = structuredClone(template);
-          get().updateDrawing(drawingId, { style, textStyle, options });
+          const { style, textStyle, options, text } = structuredClone(template);
+          // A template saved with words brings them along; one saved without leaves the drawing's own.
+          get().updateDrawing(drawingId, { style, textStyle, options, ...(text !== undefined ? { text } : {}) });
         },
         deleteTemplate: (templateId) =>
           set((s) => ({ drawingTemplates: s.drawingTemplates.filter((t) => t.id !== templateId) })),

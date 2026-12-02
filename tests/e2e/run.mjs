@@ -26,6 +26,8 @@ const app = spawn('node_modules/.bin/next', ['start', '-p', '3100', '-H', '127.0
     CAPITAL_API_URL: FIXTURE, CAPITAL_STREAM_URL: `${FIXTURE.replace('http', 'ws')}/connect`,
     CAPITAL_API_KEY: 'fixture-key', CAPITAL_IDENTIFIER: 'fixture@example.com', CAPITAL_API_PASSWORD: 'fixture-password', CAPITAL_ENV: 'demo',
     CALENDAR_FEED_URL: `${FIXTURE}/calendar.json`,
+    FINNHUB_API_KEY: 'fixture-finnhub', FINNHUB_API_URL: `${FIXTURE}/finnhub`,
+    FED_RSS_URL: `${FIXTURE}/fed.xml`, ECB_RSS_URL: `${FIXTURE}/ecb.xml`,
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });

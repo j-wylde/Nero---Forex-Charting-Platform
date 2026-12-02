@@ -4,7 +4,9 @@ In priority order. Update after every piece of work.
 
 ## Now
 
-- [ ] Pair news: card, list and article view ([docs/news-research.md](docs/news-research.md)); needs the owner's free Finnhub and/or Marketaux key
+- [ ] Owner: add `FINNHUB_API_KEY` and/or `MARKETAUX_API_TOKEN` (see `.env.example`), run `npm run check:providers`, confirm News with live data; read each service's terms before public display
+- [ ] Owner: check the 2 December fixes: cursors (rectangle sides and corners, watchlist rows, alert lines, dividers), template text, News
+- [ ] News follow-ups: change % beside related tickers in the article view, per-symbol-class source choice, BoE/BoJ feeds once their terms are read
 - [ ] Deployment advice and guide (Vercel or Netlify; the app has a long-running price stream relay)
 - [ ] Owner: check the 1 December requests (arrow keys, Visibility, object tree, hand cursor, template delete, draggable dialogs, market panel)
 - [ ] Owner: confirm the ray-text and pending-position fixes

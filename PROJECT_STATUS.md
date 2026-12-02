@@ -1,6 +1,6 @@
 # Project status
 
-Updated 1 December 2026. Current work and test state: [HANDOFF.md](HANDOFF.md). Outstanding work: [TODO.md](TODO.md).
+Updated 2 December 2026. Current work and test state: [HANDOFF.md](HANDOFF.md). Outstanding work: [TODO.md](TODO.md).
 
 **Not launch ready.** See "Before a public launch" below.
 
@@ -18,6 +18,8 @@ CodeMirror is used instead of Monaco for the script editor. Lightweight Charts w
 | Deriv public websocket | Forex, metals, indices, BTC/ETH | Candles: yes. Live stream: **no** |
 | Capital.com (owner's key) | Forex, metals, indices, commodities, crypto, shares | Last run passed on 29 Nov. The later watchlist-quote fix is **not** confirmed live |
 | Forex Factory weekly export | Economic calendar | **No** |
+| Federal Reserve and ECB press RSS | News (no key) | **No** (build machine cannot reach them; parsed against stand-ins) |
+| Finnhub, Marketaux (owner's free keys) | News for forex, metals, crypto, indices, shares | **No**. Keys not yet set. Run `npm run check:providers` |
 | Supabase | Accounts, cloud saving | **No** (database rules tested in PGlite only) |
 
 Twelve Data and OANDA were removed at the owner's request. Dukascopy was discussed and not recommended.
@@ -29,8 +31,8 @@ Twelve Data and OANDA were removed at the owner's request. Dukascopy was discuss
 | Markets | 99 built-in markets (152 broker listings) plus broker search; broker chosen per chart |
 | Chart | 12 chart types, 1s–12M and custom intervals, history paging, live updates, reconnection, status label, log and percent scales, countdown, bid/ask, session separators, time zones, date ranges, colours, optional animations |
 | Drawings | 40 tools: lines, channel, Fibonacci, Gann fan, harmonic and Elliott patterns, positions, measure, brush, shapes, text, marks, stickers. Settings (style, text, coordinates, levels), templates, favourites toolbar, cursor modes including eraser, magnet, stay-in-drawing, lock all, right-click menu, price and time axis labels, per-interval visibility, arrow-key moving, object tree and data window (side panel and bottom panel), undo/redo |
-| Input | Drag with a hand cursor, draggable dialogs and replay bar, keyboard shortcuts with help dialog, type a number to change interval, tooltips |
-| Tests | 426 unit, broker, feed, sync and database tests; 74 Chromium browser steps against local stand-ins (passed 1 December) |
+| Input | Cursors say what a click does: resize arrows on box handles and sides, move arrow on a drawing, pointer on clickable rows and locked drawings, up-down arrow on alert lines, resize arrows on panel and pane dividers, closed hand only while panning the chart. Draggable dialogs and replay bar (move cursor on their grip), keyboard shortcuts with help dialog, type a number to change interval, tooltips |
+| Tests | 440 unit, broker, feed, sync, news and database tests; 77 Chromium browser steps against local stand-ins (passed 2 December) |
 | Indicators | 36, including TDI, Ichimoku, Supertrend, VWAP, period levels, fair value gaps, kill zones |
 | Layouts | 1, 2, 3, 4, 6 or 8 charts with optional sync; saved layouts |
 | Watchlist | Several lists, sections, drag to reorder, columns, sort, import, export, copy |
@@ -39,6 +41,7 @@ Twelve Data and OANDA were removed at the owner's request. Dukascopy was discuss
 | Scripts | Own Pine-inspired language (not Pine Script), versions, strategy tester |
 | Replay | Step and play with practice trades; no future bars. Watchlist is tucked away and can be reopened |
 | Alerts | Price, percent, indicator, drawing line, script; draggable lines on the chart. **Only while a tab is open** |
+| News | Right-sidebar News tab and a card under the watchlist: stories about the chart's market (time, source, related tickers), reading view with link to the publisher, source list that says what is not set up. Hidden during bar replay. Needs Finnhub and/or Marketaux keys; USD and EUR markets also get the Fed and ECB feeds without a key |
 | Other | Trading journal, economic calendar (current week, no actuals), PNG/JPEG/CSV export, copy image, email and optional Google sign-in |
 
 ## Progress by phase
@@ -50,7 +53,7 @@ Twelve Data and OANDA were removed at the owner's request. Dukascopy was discuss
 | 3 Technical analysis | Listed above | Volume profile, anchored VWAP, most ICT/SMC studies; regression trend |
 | 4 Advanced tools | Scripts, tester, replay, alerts, journal | Multi-timeframe scripts, code formatting, server and email alerts |
 | 5 Community | — | All of it |
-| 6 Productivity | Exports, screener, weekly calendar | Print, PDF reports, news, calendar results |
+| 6 Productivity | Exports, screener, weekly calendar, news | Print, PDF reports, calendar results, live check of news providers |
 | 7 Production | Security headers, rate limits, tests | CSP, monitoring, logging, load, cross-browser and accessibility testing, CI, workers, deployment |
 
 ## Before a public launch
@@ -70,3 +73,7 @@ Twelve Data and OANDA were removed at the owner's request. Dukascopy was discuss
 | Selected-drawing prices are shown as price-axis labels, not tags in the pane | Standard charting behaviour; keeps the pane clear |
 | No new database migration for new drawing types | Drawings are stored as a size-limited JSON document with no type constraint |
 | Pitchforks and other channel tools left out | Owner asked for parallel channel only |
+| Cursor follows the action, not "draggable means hand" | The 1 December hand-everywhere change was wrong (owner, 2 December): a hand hid what a click does. Now resize arrows on handles, move on bodies, pointer on clickable things, closed hand only while panning |
+| Drawing templates store the drawing's text | Saving a template dropped the words written on the drawing. `DrawingTemplate.text` is optional so older saves load; a template without text leaves the target's own text alone |
+| News: server layer merges keyed and keyless sources, shows only provider-supplied text | No scraping or republishing of articles. Provider keys stay on the server; Finnhub key goes in a header; errors never contain the Marketaux token |
+| News cache holds each service's unfiltered reply | Filtering per market happens after the cache, because a category feed is shared by every market in it (a bug caught by the browser test) |

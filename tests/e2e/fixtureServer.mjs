@@ -109,6 +109,22 @@ function calendar() {
   ];
 }
 
+/** Invented stories in the news providers' formats, dated around the present. */
+function newsFixtures() {
+  const minutes = (m) => Date.now() - m * 60_000;
+  const rss = (items) => `<?xml version="1.0"?><rss version="2.0"><channel><title>Test feed</title>${items.map(([title, link, m, text]) =>
+    `<item><title><![CDATA[${title}]]></title><link>${link}</link><description><![CDATA[<p>${text}</p>]]></description><pubDate>${new Date(minutes(m)).toUTCString()}</pubDate></item>`).join('')}</channel></rss>`;
+  return {
+    fed: rss([['Test Fed statement on policy', 'https://fed.example/statement', 30, 'The committee kept rates unchanged &amp; said so.']]),
+    ecb: rss([['Test ECB press release', 'https://ecb.example/release', 90, 'Monetary policy decisions.']]),
+    finnhub: [
+      { id: 101, datetime: Math.floor(minutes(5) / 1000), headline: 'EUR/USD edges higher ahead of the ECB', summary: 'The euro firmed against the dollar as traders waited for the ECB.', url: 'https://news.example/eurusd', source: 'Test Wire', image: '', related: '' },
+      { id: 102, datetime: Math.floor(minutes(8) / 1000), headline: 'Oil jumps on supply worries', summary: 'Unrelated to the pair.', url: 'https://news.example/oil', source: 'Test Wire', image: '', related: '' },
+      { id: 103, datetime: Math.floor(minutes(240) / 1000), headline: 'Dollar index slips as Fed minutes land', summary: '', url: 'https://news.example/dxy', source: 'Test Desk', image: '', related: 'DXY' },
+    ],
+  };
+}
+
 /** Streams quotes and bars the way Capital.com's price stream does. */
 function capitalSocket(socket, log) {
   const timers = new Map();
@@ -213,6 +229,11 @@ export function startFixtureServer(port) {
       return rows.length ? json({ prices: rows }) : missing('error.prices.not-found');
     }
     if (url.pathname === '/calendar.json') return json(calendar());
+    if (url.pathname === '/fed.xml' || url.pathname === '/ecb.xml') {
+      response.writeHead(200, { 'Content-Type': 'application/rss+xml' });
+      return response.end(newsFixtures()[url.pathname.slice(1, 4)]);
+    }
+    if (url.pathname === '/finnhub/news') return json(newsFixtures().finnhub);
     response.writeHead(404);
     response.end();
   });

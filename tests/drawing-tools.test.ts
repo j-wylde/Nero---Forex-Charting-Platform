@@ -299,6 +299,29 @@ describe('workspace drawing functions', () => {
     expect(state().drawingTemplates).toEqual([]);
   });
 
+  it('keeps the words written on a drawing in its template', () => {
+    const a = { ...createDrawing('trend', CLICKS.slice(0, 2)), text: 'Supply zone' };
+    const b = createDrawing('trend', CLICKS.slice(2, 4));
+    const c = { ...createDrawing('trend', CLICKS.slice(0, 2)), text: 'Keep me' };
+    state().commitDrawings([a, b, c]);
+    expect(state().saveTemplate(a.id, 'Labelled')).toBe(true);
+    const [saved] = state().drawingTemplates;
+    expect(saved.text).toBe('Supply zone');
+    state().applyTemplate(b.id, saved.id);
+    expect(list()[1].text).toBe('Supply zone');
+    // Survives a reload through the sanitiser, and old saves without text still load.
+    const restored = sanitizePersisted({ drawingTemplates: [saved, { ...saved, id: 'old', text: undefined }] });
+    expect(restored.drawingTemplates.map((t) => t.text)).toEqual(['Supply zone', undefined]);
+    expect(sanitizePersisted({ drawingTemplates: [{ ...saved, text: 5 as never }] }).drawingTemplates).toEqual([]);
+    // A template made from a drawing with no words leaves the target's own words alone.
+    state().deleteTemplate(saved.id);
+    const plain = createDrawing('trend', CLICKS.slice(2, 4));
+    state().commitDrawings([plain, c]);
+    state().saveTemplate(plain.id, 'Plain');
+    state().applyTemplate(c.id, state().drawingTemplates[0].id);
+    expect(list().find((d) => d.id === c.id)?.text).toBe('Keep me');
+  });
+
   it('restores the new settings and rejects bad ones', () => {
     const saved = sanitizePersisted({
       cursor: 'eraser', stayInDrawing: true, lockDrawings: true, animations: false,

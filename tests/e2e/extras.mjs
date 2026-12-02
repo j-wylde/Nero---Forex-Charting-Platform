@@ -124,7 +124,7 @@ export async function chartExtras({ open, step: run, shot, stored, expectStatus,
     let before = await level();
     let y = await rowOf();
     await page.mouse.move(box.x + box.width * 0.3, y + 1);
-    assert.equal(await page.getByTestId('chart').evaluate((e) => e.style.cursor), 'grab');
+    assert.equal(await page.getByTestId('chart').evaluate((e) => e.style.cursor), 'ns-resize');
     await drag({ x: box.x + box.width * 0.3, y: y + 1 }, 0, 70);
     const lower = await level();
     assert.ok(lower < before, `dragging down lowers the level: ${before} -> ${lower}`);
@@ -388,6 +388,56 @@ export async function chartExtras({ open, step: run, shot, stored, expectStatus,
     await panel.getByLabel(/^Only USD for BTCUSD/).uncheck();
     await panel.getByRole('button', { name: /Low$/ }).click();
     await page.getByRole('navigation', { name: 'Side panels' }).getByRole('button', { name: 'Watchlist' }).click();
+  });
+
+  await step('news: card, list, article view, sources and replay', async () => {
+    await pickSymbol(page, 'EURUSD', 'DERIV');
+    const card = page.getByRole('region', { name: 'Market news' });
+    await card.getByText('EUR/USD edges higher ahead of the ECB').waitFor();
+    // Only stories about the market: the oil story is filtered out, central bank releases are kept.
+    assert.equal(await card.getByText('Oil jumps').count(), 0);
+    await shot(page, '56-news-card');
+    await card.getByRole('button', { name: /More news/ }).click();
+    const panel = page.getByRole('complementary', { name: 'Market panel' });
+    const list = panel.getByRole('list', { name: 'News about EURUSD' });
+    await list.waitFor();
+    const headlines = await list.locator('li').allInnerTexts();
+    assert.ok(headlines.some((h) => h.includes('Test Fed statement on policy')), 'Fed feed shown');
+    assert.ok(headlines.some((h) => h.includes('Test ECB press release')), 'ECB feed shown');
+    assert.ok(headlines.some((h) => h.includes('Dollar index slips')), 'older Finnhub story shown');
+    assert.ok(!headlines.some((h) => h.includes('Oil jumps')), 'unrelated story filtered');
+    // Newest first.
+    assert.ok(headlines[0].includes('EUR/USD edges higher'), headlines[0]);
+    await shot(page, '57-news-list');
+    await panel.getByText('Test Fed statement on policy').click();
+    await panel.getByRole('heading', { name: 'Test Fed statement on policy' }).waitFor();
+    await panel.getByText('The committee kept rates unchanged & said so.').waitFor();
+    const link = panel.getByRole('link', { name: /Read the full article/ });
+    assert.equal(await link.getAttribute('href'), 'https://fed.example/statement');
+    assert.equal(await link.getAttribute('target'), '_blank');
+    assert.match(await link.getAttribute('rel'), /noopener/);
+    await shot(page, '58-news-article');
+    await panel.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: /News/ }).click();
+    await list.waitFor();
+    // Sources and what is missing, stated plainly.
+    await panel.getByText('Sources', { exact: true }).click();
+    await panel.getByText(/Marketaux.*MARKETAUX_API_TOKEN/).waitFor();
+    // Opening a card headline goes straight to its article.
+    await page.getByRole('navigation', { name: 'Side panels' }).getByRole('button', { name: 'Watchlist' }).click();
+    await card.getByRole('button', { name: /Test ECB press release/ }).click();
+    await panel.getByRole('heading', { name: 'Test ECB press release' }).waitFor();
+    await panel.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: /News/ }).click();
+    // A market no service covers says so instead of staying empty.
+    await pickSymbol(page, 'BTCUSD', 'BINANCE');
+    await panel.getByText('No recent stories for BTCUSD.').waitFor();
+    // Bar replay hides news, so today's headlines cannot reveal the future.
+    await pickSymbol(page, 'EURUSD', 'DERIV');
+    await page.getByRole('banner').getByRole('button', { name: 'Bar replay' }).click();
+    await panel.getByText(/News is hidden during bar replay/).waitFor();
+    await page.getByRole('toolbar', { name: 'Bar replay' }).getByRole('button', { name: 'Exit replay' }).click();
+    await panel.getByRole('list', { name: 'News about EURUSD' }).waitFor();
+    await page.getByRole('navigation', { name: 'Side panels' }).getByRole('button', { name: 'Watchlist' }).click();
+    await pickSymbol(page, 'BTCUSD', 'BINANCE');
   });
 
   await step('weekly history starts where the daily history starts', async () => {

@@ -32,12 +32,12 @@ function Bar() {
 
   return (
     <div ref={ref} role="toolbar" aria-label="Favourite drawing tools" style={placement} {...handle}
-      className={`anim-fade absolute z-20 flex w-max max-w-[calc(100%-0.5rem)] cursor-grab items-center rounded-lg border border-line bg-raised p-0.5 shadow-lg shadow-black/25 active:cursor-grabbing ${
+      className={`anim-fade absolute z-20 flex w-max max-w-[calc(100%-0.5rem)] items-center rounded-lg border border-line bg-raised p-0.5 shadow-lg shadow-black/25 ${
         // Starts at the top centre. Centred without a transform, which would upset dragging.
         placement ? '' : 'inset-x-0 top-12 mx-auto'
       }`}>
       <button type="button" data-drag-handle aria-label="Move favourites toolbar (drag, or use the arrow keys)"
-        className="flex h-9 w-5 shrink-0 cursor-grab touch-none items-center justify-center text-mute hover:text-ink active:cursor-grabbing">
+        className="flex h-9 w-5 shrink-0 cursor-move touch-none items-center justify-center text-mute hover:text-ink">
         <GripVertical size={16} />
       </button>
       <div className="flex min-w-0 items-center overflow-x-auto">

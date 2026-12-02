@@ -362,7 +362,7 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await page.getByRole('navigation', { name: 'Side panels' }).getByRole('button', { name: 'Watchlist' }).click();
   });
 
-  await step('draggable things show a hand; dialogs and the replay bar can be dragged', async () => {
+  await step('each thing shows the cursor that matches what it does; dialogs and the replay bar can be dragged', async () => {
     await clear();
     const box = await chartBox();
     /** The cursor actually shown at a screen position. */
@@ -379,14 +379,14 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await page.mouse.move(off.x, off.y);
     assert.equal(await cursorAt(off.x, off.y), 'crosshair');
     await page.mouse.move(on.x, on.y);
-    assert.equal(await cursorAt(on.x, on.y), 'grab');
+    assert.equal(await cursorAt(on.x, on.y), 'move');
     await page.mouse.down();
-    assert.equal(await cursorAt(on.x, on.y), 'grabbing');
+    assert.equal(await cursorAt(on.x, on.y), 'move');
     await page.mouse.move(on.x, on.y + 40, { steps: 5 });
-    assert.equal(await cursorAt(on.x, on.y + 40), 'grabbing');
+    assert.equal(await cursorAt(on.x, on.y + 40), 'move');
     await page.mouse.up();
-    assert.equal(await cursorAt(on.x, on.y + 40), 'grab');
-    // Dragging the chart itself closes the hand too.
+    assert.equal(await cursorAt(on.x, on.y + 40), 'move');
+    // Dragging the chart itself shows the closed hand, and only then.
     await page.mouse.move(off.x, off.y);
     await page.mouse.down();
     await page.mouse.move(off.x + 60, off.y, { steps: 5 });
@@ -402,13 +402,13 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await page.keyboard.press('Escape');
     const divider = page.locator('[data-price-surface] [style*="cursor: row-resize"]').last();
     await divider.waitFor({ state: 'attached' });
-    assert.equal(await divider.evaluate((e) => getComputedStyle(e).cursor), 'grab');
+    assert.equal(await divider.evaluate((e) => getComputedStyle(e).cursor), 'row-resize');
     await page.getByRole('button', { name: 'Undo' }).click();
 
     const edge = await centre(page.getByRole('separator', { name: 'Resize panel' }).first());
-    assert.equal(await cursorAt(edge.x, edge.y), 'grab');
+    assert.match(await cursorAt(edge.x, edge.y), /^(col|row)-resize$/);
     const row = await centre(page.locator('li[data-symbol="BINANCE:ETHUSD"]').getByRole('button').first());
-    assert.equal(await cursorAt(row.x, row.y), 'grab');
+    assert.equal(await cursorAt(row.x, row.y), 'pointer');
 
     // The settings dialog is dragged by its header and stays on screen.
     await page.getByRole('button', { name: 'Chart settings', exact: true }).click();
@@ -416,7 +416,7 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     const heading = dialog.getByRole('heading', { name: 'Chart settings' });
     const start = await dialog.boundingBox();
     let at = await centre(heading);
-    assert.equal(await cursorAt(at.x, at.y), 'grab');
+    assert.equal(await cursorAt(at.x, at.y), 'move');
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
     await page.mouse.move(at.x - 300, at.y - 50, { steps: 6 });
@@ -452,6 +452,83 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     assert.ok(Math.abs((await bar.boundingBox()).y - docked.y) < 3);
     await bar.getByRole('button', { name: 'Exit replay' }).click();
     await expectStatus(page, /Live/);
+    await clear();
+  });
+
+  await step('resizing a rectangle shows resize arrows, not a hand', async () => {
+    await clear();
+    const box = await chartBox();
+    const at = (fx, fy) => ({ x: box.x + box.width * fx, y: box.y + box.height * fy });
+    const cursorAt = (x, y) => page.evaluate(([px, py]) => getComputedStyle(document.elementFromPoint(px, py)).cursor, [x, y]);
+    await chooseTool(page, 'Shapes', 'Rectangle');
+    await clickChart(page, 0.3, 0.3);
+    await clickChart(page, 0.5, 0.55);
+    assert.equal((await last()).type, 'rect');
+    const a = at(0.3, 0.3);
+    const b = at(0.5, 0.55);
+    const hover = async (x, y) => { await page.mouse.move(x - 30, y - 30); await page.mouse.move(x, y, { steps: 3 }); return cursorAt(x, y); };
+    assert.equal(await hover(a.x, a.y), 'nwse-resize', 'top-left corner');
+    assert.equal(await hover(b.x, b.y), 'nwse-resize', 'bottom-right corner');
+    assert.equal(await hover(b.x, a.y), 'nesw-resize', 'top-right corner');
+    assert.equal(await hover(a.x, b.y), 'nesw-resize', 'bottom-left corner');
+    assert.equal(await hover((a.x + b.x) / 2, a.y), 'ns-resize', 'top side');
+    assert.equal(await hover(a.x, (a.y + b.y) / 2), 'ew-resize', 'left side');
+    assert.equal(await hover(b.x, (a.y + b.y) / 2), 'ew-resize', 'right side');
+    assert.equal(await hover((a.x + b.x) / 2, b.y), 'ns-resize', 'bottom side');
+    // The arrow stays while the side is dragged, and the shape really widens.
+    const before = await last();
+    await page.mouse.move(b.x, (a.y + b.y) / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 60, (a.y + b.y) / 2, { steps: 5 });
+    assert.equal(await cursorAt(b.x + 60, (a.y + b.y) / 2), 'ew-resize');
+    await page.mouse.up();
+    const after = await last();
+    assert.ok(Math.max(...after.points.map((p) => p.time)) > Math.max(...before.points.map((p) => p.time)), 'right edge moved');
+    assert.equal(Math.min(...after.points.map((p) => p.time)), Math.min(...before.points.map((p) => p.time)), 'left edge stayed');
+    // Inside the shape it is a move cursor; empty chart keeps the crosshair; locking turns it into a pointer.
+    await page.mouse.move(a.x + 5, a.y + 5);
+    await page.mouse.move((a.x + b.x) / 2 + 20, a.y + 6);
+    await page.mouse.move(b.x + 120, b.y + 120);
+    assert.equal(await cursorAt(b.x + 120, b.y + 120), 'crosshair');
+    await shot(page, '54-rect-resize');
+    await clear();
+  });
+
+  await step('a template keeps the text written on the drawing', async () => {
+    await clear();
+    await chooseTool(page, 'Lines', 'Trend line');
+    await clickChart(page, 0.2, 0.3);
+    await clickChart(page, 0.4, 0.35);
+    await page.getByRole('toolbar', { name: 'Selected drawing' }).getByRole('button', { name: 'Edit text' }).click();
+    await page.getByRole('textbox', { name: 'Text', exact: true }).fill('Supply zone');
+    await page.getByRole('button', { name: 'Save as template' }).click();
+    await page.getByRole('textbox', { name: 'Template name' }).fill('Labelled line');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    assert.equal((await stored(page)).drawingTemplates[0].text, 'Supply zone');
+    await page.getByRole('button', { name: 'Ok', exact: true }).click();
+    // A new line of the same kind has no text until the template is applied.
+    await chooseTool(page, 'Lines', 'Trend line');
+    await clickChart(page, 0.5, 0.6);
+    await clickChart(page, 0.7, 0.65);
+    assert.equal((await last()).text ?? '', '');
+    await page.getByRole('toolbar', { name: 'Selected drawing' }).getByRole('button', { name: 'Drawing settings' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Templates' }).click();
+    await dialog.getByRole('button', { name: 'Apply template Labelled line' }).click();
+    assert.equal((await last()).text, 'Supply zone');
+    await dialog.getByRole('tab', { name: 'Text' }).click();
+    assert.equal(await dialog.getByRole('textbox', { name: 'Text', exact: true }).inputValue(), 'Supply zone');
+    await shot(page, '55-template-text');
+    // What is stored (and so restored after a reload) holds the text.
+    await dialog.getByRole('button', { name: 'Ok', exact: true }).click();
+    assert.equal((await stored(page)).drawingTemplates[0].text, 'Supply zone');
+    assert.equal((await last()).text, 'Supply zone');
+    // Tidy up through the screen: delete the template, then the drawings.
+    await page.getByRole('toolbar', { name: 'Selected drawing' }).getByRole('button', { name: 'Drawing settings' }).click();
+    await page.getByRole('button', { name: 'Templates' }).click();
+    await page.getByRole('button', { name: 'Delete template Labelled line' }).click();
+    assert.deepEqual((await stored(page)).drawingTemplates, []);
+    await page.getByRole('button', { name: 'Ok', exact: true }).click();
     await clear();
   });
 

@@ -44,7 +44,7 @@ export function Dialog({ title, onClose, children, width = 'max-w-lg' }: Props) 
     >
       <div className="flex max-h-[85dvh] flex-col">
         <header {...drag.handle}
-          className="flex cursor-grab touch-none items-center justify-between border-b border-line py-2 pr-2 pl-4 select-none active:cursor-grabbing">
+          className="flex cursor-move touch-none items-center justify-between border-b border-line py-2 pr-2 pl-4 select-none">
           <h2 id={heading} className="text-[15px] font-semibold">{title}</h2>
           <IconButton label="Close" onClick={onClose}><X size={17} /></IconButton>
         </header>

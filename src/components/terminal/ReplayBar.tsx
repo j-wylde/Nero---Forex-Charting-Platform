@@ -118,10 +118,10 @@ export function ReplayBar() {
   if (status === 'off') return null;
   return (
     <div ref={ref} role="toolbar" aria-label="Bar replay" style={placement} {...handle}
-      className={`flex cursor-grab flex-wrap items-center gap-1.5 bg-panel px-2 py-1 active:cursor-grabbing ${
+      className={`flex flex-wrap items-center gap-1.5 bg-panel px-2 py-1 ${
         placement ? 'absolute z-20 w-max max-w-[calc(100%-1rem)] rounded-lg border border-line shadow-xl shadow-black/30' : 'shrink-0 border-t border-line'}`}>
       <button type="button" data-drag-handle aria-label="Move replay bar (drag, or use the arrow keys)"
-        className="flex h-8 w-4 shrink-0 cursor-grab touch-none items-center justify-center text-mute hover:text-ink active:cursor-grabbing">
+        className="flex h-8 w-4 shrink-0 cursor-move touch-none items-center justify-center text-mute hover:text-ink">
         <GripVertical size={16} />
       </button>
       {status === 'picking' ? (

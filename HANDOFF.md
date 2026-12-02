@@ -1,11 +1,31 @@
 # Handoff
 
-Updated 1 December 2026, about 09:55 Africa/Lagos. **Check the code before trusting this file.**
+Updated 2 December 2026, about 00:50 Africa/Lagos. **Check the code before trusting this file.**
 
 ## Repository state
 
 - GitHub `main` holds all finished work; push access works (Claude GitHub App). Run `git log` for the list. Nothing is waiting to be committed or pushed.
-- Newest feature commits on 1 December: arrow keys and Visibility tab, object tree, hand cursor and draggable dialogs, template delete, market panel.
+- Newest work (2 December): cursor rework, template text fix, News. See the table "The owner's requests of 2 December".
+
+## The owner's requests of 2 December
+
+| # | Request | State |
+|---|---|---|
+| A | Cursor showed only the hand, even over watchlist pairs and drawing handles. Use the right cursor everywhere (resize arrows when widening a rectangle) | **Done**, unit-free (visual) so covered by browser tests. Drawing handles: `DrawingLayer.handleCursor` gives `nwse/nesw-resize` for corners, `ns/ew-resize` for sides, `ew-resize` for a position tool's width, `ns-resize` for stop/target and horizontal lines, `move` over a drawing body and while dragging it, `pointer` over a locked drawing, `crosshair` on empty chart and while placing, `grabbing` only while panning the chart. Alert lines `ns-resize`. Panel dividers `col/row-resize`, indicator pane dividers keep the library's `row-resize`. Watchlist rows, headings and sliders `pointer`. Dialog headers and toolbar grips `move`. Floating bars no longer show a hand over their whole body. Browser steps: "each thing shows the cursor that matches what it does", "resizing a rectangle shows resize arrows, not a hand" |
+| B | Saving a tool (with text) as a template lost the text | **Done**, unit and browser tested. `DrawingTemplate.text` (optional, validated in `isTemplate`); `saveTemplate` stores it, `applyTemplate` restores it. A template saved without text leaves the target's own text alone; older saved templates still load. Steps: "a template keeps the text written on the drawing"; unit: "keeps the words written on a drawing in its template" |
+| C | Finish News (request 4 of 1 December), all working and professional | **Done**, unit and browser tested against local stand-ins, **not live**. See [docs/news-research.md](docs/news-research.md) "As built". Needs the owner's free `FINNHUB_API_KEY` and/or `MARKETAUX_API_TOKEN`; without keys USD and EUR markets still show the Fed and ECB feeds and other markets say which key to add |
+| 6 (1 Dec) | Where to deploy, Vercel or Netlify | **Still not answered** |
+
+A bug found by the new browser test while building News: the server cached a category feed *after* filtering it for the first market that asked, so the next market in the same category got the wrong stories. Fixed (cache holds the unfiltered reply); regression unit test "shares one category feed between markets".
+
+Latest test state: `npm run typecheck` passed, 440 unit tests in 17 files passed, `npm run build` passed, 77 Chromium steps passed (local stand-ins). Not tested: live Finnhub, Marketaux, Fed, ECB; Firefox, Safari; touch devices for the new cursors (touch has no pointer cursor).
+
+Files changed: `src/chart/DrawingLayer.ts`, `src/chart/AlertLines.ts`, `src/app/globals.css`, `src/components/ui/Dialog.tsx`, `src/components/terminal/{AlertOverlay,ResizeHandle,Watchlist,DrawingEditor,FavoriteToolbar,ReplayBar,RightSidebar,SymbolSummary}.tsx`, `src/lib/drawings/model.ts`, `src/store/workspace.ts` (template text, `news` right tab), new `src/lib/news/feed.ts`, `src/lib/market/server/news.ts`, `src/app/api/market/news/route.ts`, `src/components/news/*`, `src/store/news.ts`, `src/lib/feed/api.ts`, `.env.example`, `scripts/check-providers.mjs`, tests (`tests/news.test.ts`, `tests/drawing-tools.test.ts`, `tests/e2e/*`).
+
+**Next actions:**
+1. Owner: pull, add news keys to `.env.local`, run `npm run check:providers` on a normal connection, then look at News with real stories. Report anything that differs (field names, empty results, terms).
+2. Answer the deployment question (Vercel or Netlify; the app needs a host that keeps the `/api/market/stream` relay open) and write the guide.
+3. Continue with `TODO.md`.
 
 ## Older test state (`d1555fe`; the latest is under the request tables)
 
@@ -27,7 +47,7 @@ Screenshots were of TradingView; match the behaviour, keep our own look and icon
 | 1 | Arrow keys (up, down, left, right) move a drawn tool | **Done**, browser tested. One bar or one pixel; Shift moves ten |
 | 2 | "Visibility" tab in drawing settings: per interval group (seconds, minutes, hours, days, weeks, months, ranges) with checkbox, min/max and slider; Cancel and Ok buttons | **Done**, unit and browser tested. No "Ticks" row (the app has no tick charts); "Range charts" switch instead of a range slider |
 | 3 | The symbol data panel under the watchlist can be dragged taller to show more (price, status, news card, seasonals chart) | **Done**, unit and browser tested. Drag the grip to resize; ranges, performance, seasonals and a "More seasonals" dialog, all from the broker's daily bars; hidden during replay. The news card comes with request 4. **Not checked with live brokers** |
-| 4 | Pair news: from that panel open a list of related news (time, symbols, headline, source), click to read an article view. Use a real feed (Finnhub, Marketaux, Benzinga, Quartr, Polygon were suggested). TradingView's paywall box is not wanted | **Researched, not built** |
+| 4 | Pair news: from that panel open a list of related news (time, symbols, headline, source), click to read an article view. Use a real feed (Finnhub, Marketaux, Benzinga, Quartr, Polygon were suggested). TradingView's paywall box is not wanted | **Done 2 December** (see request C above) |
 | 5 | Object tree panel (with Data window tab) in the right sidebar: rows for indicators, main series and drawings with hide, lock, delete | **Done**, unit and browser tested. New side-panel tab; the bottom panel uses the same two components |
 | 6 | Answer: where to deploy, Vercel or Netlify? | Not answered |
 
@@ -35,7 +55,7 @@ Added by the owner at 09:14 the same day:
 
 | # | Request | State |
 |---|---|---|
-| 7 | Every draggable object, setting or bar shows the "hand" cursor | **Done**, browser tested: drawings and their handles, chart panning, alert lines, panel edges, pane dividers, watchlist rows and headings, sliders, floating toolbars, dialog headers. Price and time scales keep the library's resize arrows |
+| 7 | Every draggable object, setting or bar shows the "hand" cursor | **Superseded 2 December**: the owner found the hand misleading (request A above) and the cursors now match the action |
 | 8 | A working delete icon for every saved drawing template ("Save as template") | **Done**, browser tested. "Templates" menu in drawing settings; each row applies or deletes |
 | 9 | Settings dialogs and overlay bars can be dragged | **Done**, browser tested: every dialog moves by its header and stays on screen (backdrop clears once moved; opens centred again next time). Replay bar can be pulled over the chart and docked again. Floating toolbars were already draggable |
 
@@ -43,7 +63,7 @@ Also asked: keep these handoff files current in case a usage limit is hit.
 
 Order of work: 5 (object tree), 7, 8, 9, 3, 4, 6. Push to `main` after each finished, tested piece.
 
-**Next action:** request 4 (news). Research and the agreed design are in [docs/news-research.md](docs/news-research.md); no news code exists yet. Then request 6 (deployment advice, not yet researched).
+**Next action:** see the 2 December section above.
 
 At about 09:55 a tool reported the account's 5-hour usage limit as reached (resets 14:10 Africa/Lagos). Everything finished up to then is committed and pushed.
 
@@ -83,11 +103,14 @@ Also fixed with them: drawing something while "Hide all drawings" was on replace
 
 ## Known bugs and unverified behaviour
 
-No confirmed open bug. Unverified: live Capital.com watchlist quotes, Deriv live stream, calendar feed, Supabase, touch long press for the right-click menu, Firefox and Safari. A selected drawing's floating toolbar can cover labels near the bottom of the chart (it can be dragged away).
+No confirmed open bug. Unverified: live Finnhub, Marketaux, Fed and ECB news; live Capital.com watchlist quotes, Deriv live stream, calendar feed, Supabase, touch long press for the right-click menu, Firefox and Safari. A selected drawing's floating toolbar can cover labels near the bottom of the chart (it can be dragged away).
 
 ## Failed approaches and traps
 
 - Dukascopy as a data source: advised against; no code.
+- 1 December: a hand cursor on everything draggable. Wrong: it hid what a click does and showed a hand over watchlist rows and rectangle sides. Replaced 2 December.
+- Caching a news category feed after filtering it for one market (wrong stories for the next market). Fixed.
+- Browser test: clicking a drawing after `page.reload()` at its old screen position missed it (the view resets); tests read what is stored instead.
 - `npm run lint` does not exist.
 - A stray `cat >> /dev/null` in a script waits on stdin and times the command out.
 - Watchlist columns were cut off until the grid used `minmax`.

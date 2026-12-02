@@ -1,8 +1,9 @@
 'use client';
 
-import { AlarmClock, CalendarDays, Info, Layers, List, X } from 'lucide-react';
+import { AlarmClock, CalendarDays, Info, Layers, List, Newspaper, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { AlertsPanel } from '@/components/alerts/AlertsPanel';
+import { NewsPanel } from '@/components/news/NewsPanel';
 import { IconButton } from '@/components/ui/IconButton';
 import { useReplay } from '@/store/replay';
 import { useRuntime } from '@/store/runtime';
@@ -19,6 +20,7 @@ const TABS: Array<{ id: RightTab; label: string; icon: typeof List }> = [
   { id: 'alerts', label: 'Alerts', icon: AlarmClock },
   { id: 'objects', label: 'Object tree and data window', icon: Layers },
   { id: 'calendar', label: 'Economic calendar', icon: CalendarDays },
+  { id: 'news', label: 'News', icon: Newspaper },
   { id: 'details', label: 'Symbol details', icon: Info },
 ];
 
@@ -60,6 +62,7 @@ export function RightSidebar() {
           {rightTab === 'details' && <SymbolDetails />}
           {rightTab === 'objects' && <ObjectsPanel />}
           {rightTab === 'calendar' && <CalendarPanel />}
+          {rightTab === 'news' && <NewsPanel />}
           {rightTab === 'alerts' && <div className="min-h-0 flex-1 overflow-y-auto"><AlertsPanel stacked /></div>}
         </aside>
       )}

@@ -308,6 +308,42 @@ else {
   });
 }
 
+console.log('\nNews (Federal Reserve and ECB feeds need no key; Finnhub and Marketaux need one)');
+if (env.DISABLE_NEWS === '1') console.log('  skip  disabled by DISABLE_NEWS');
+else {
+  const text = async (url) => {
+    const response = await fetch(url, { headers: { 'User-Agent': 'ForexCharts news' }, signal: AbortSignal.timeout(15_000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.text();
+  };
+  for (const [label, url] of [
+    ['Federal Reserve press feed', env.FED_RSS_URL || 'https://www.federalreserve.gov/feeds/press_all.xml'],
+    ['ECB press feed', env.ECB_RSS_URL || 'https://www.ecb.europa.eu/rss/press.html'],
+  ]) {
+    await check(label, async () => {
+      const xml = await text(url);
+      const count = (xml.match(/<(item|entry)[\s>]/gi) ?? []).length;
+      if (!count) throw new Error('no <item> or <entry> found; the feed format may have changed');
+      return `${count} items`;
+    });
+  }
+  if (!env.FINNHUB_API_KEY) console.log('  skip  Finnhub: FINNHUB_API_KEY not set');
+  else {
+    await check('Finnhub forex news', async () => {
+      const rows = await get(`${env.FINNHUB_API_URL || 'https://finnhub.io/api/v1'}/news?category=forex`, { 'X-Finnhub-Token': env.FINNHUB_API_KEY });
+      if (!Array.isArray(rows)) throw new Error('unexpected reply');
+      return `${rows.length} stories, newest ${rows[0] ? age(rows[0].datetime) : 'n/a'}`;
+    });
+  }
+  if (!env.MARKETAUX_API_TOKEN) console.log('  skip  Marketaux: MARKETAUX_API_TOKEN not set');
+  else {
+    await check('Marketaux search', async () => {
+      const reply = await get(`${env.MARKETAUX_API_URL || 'https://api.marketaux.com/v1'}/news/all?${new URLSearchParams({ api_token: env.MARKETAUX_API_TOKEN, search: 'euro | dollar', language: 'en', limit: '3' })}`);
+      return `${reply.data?.length ?? 0} stories (free plan: 3 per request, 100 requests a day)`;
+    });
+  }
+}
+
 console.log('\nSupabase (accounts and cloud saving)');
 const url = env.NEXT_PUBLIC_SUPABASE_URL;
 const key = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

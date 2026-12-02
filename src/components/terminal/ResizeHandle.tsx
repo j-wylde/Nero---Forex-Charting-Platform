@@ -23,7 +23,7 @@ export function ResizeHandle({ axis, value, min, max, onChange, label = 'Resize 
       aria-valuenow={value}
       aria-valuemin={min}
       aria-valuemax={max}
-      className={`absolute z-20 touch-none hover:bg-accent/50 ${axis === 'x' ? 'inset-y-0 -left-0.5 hidden w-1 lg:block' : grip ? 'inset-x-0 -top-1.5 flex h-3 items-center justify-center' : 'inset-x-0 -top-0.5 h-1'} cursor-grab active:cursor-grabbing`}
+      className={`absolute z-20 touch-none hover:bg-accent/50 ${axis === 'x' ? 'inset-y-0 -left-0.5 hidden w-1 lg:block' : grip ? 'inset-x-0 -top-1.5 flex h-3 items-center justify-center' : 'inset-x-0 -top-0.5 h-1'} ${axis === 'x' ? 'cursor-col-resize' : 'cursor-row-resize'}`}
       onKeyDown={(e) => {
         const grow = axis === 'x' ? 'ArrowLeft' : 'ArrowUp';
         const shrink = axis === 'x' ? 'ArrowRight' : 'ArrowDown';

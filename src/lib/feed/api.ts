@@ -1,4 +1,5 @@
 import type { CalendarResponse } from '@/lib/calendar/feed';
+import type { NewsResponse } from '@/lib/news/feed';
 import type { MarketSymbol } from '@/lib/market/symbols';
 import type { Category, CandleResponse, ProviderId, Quote } from '@/lib/market/types';
 import { MarketError, type MarketErrorCode } from '@/lib/market/types';
@@ -61,4 +62,8 @@ export async function fetchMarkets(ids: string[]): Promise<MarketSymbol[]> {
 
 export async function fetchCalendar(signal?: AbortSignal): Promise<CalendarResponse> {
   return read(await fetch('/api/market/calendar', { signal }));
+}
+
+export async function fetchNews(symbol: string, signal?: AbortSignal): Promise<NewsResponse> {
+  return read(await fetch(`/api/market/news?${new URLSearchParams({ symbol })}`, { signal }));
 }

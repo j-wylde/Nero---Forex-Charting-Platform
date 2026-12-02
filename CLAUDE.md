@@ -89,5 +89,6 @@ tests              vitest files and e2e/ (Playwright scripts)
 - A new persisted workspace field needs: default, sanitiser, `PERSISTED_KEYS`, and the preference keys in `lib/persistence/sync.ts`.
 - A new drawing tool needs: type, meta and defaults in `lib/drawings/model.ts`; drawing and hit test in `chart/shapes/`; an icon in `components/icons/ToolIcons.tsx`; a toolbar group. `tests/drawing-tools.test.ts` then checks it automatically.
 - Tooltips use `data-tip` (and `data-tip-side`), not `title`.
-- Anything draggable shows `cursor-grab` (and `grabbing` while dragged). Dialogs drag by their header (`ui/useDialogDrag`), floating bars with `ui/useDraggable`.
+- Cursors say what a click does (not "draggable = hand"): `cursor-pointer` on clickable rows and buttons, `cursor-move` on a move grip or dialog header, `cursor-col-resize`/`cursor-row-resize` on dividers, `ns-resize` on alert lines, resize arrows on drawing handles (see `DrawingLayer.handleCursor`), and `grabbing` only while the chart itself is panned. Dialogs drag by their header (`ui/useDialogDrag`), floating bars with `ui/useDraggable`.
+- News: provider text is data, never HTML; keys server-only; cache the provider's unfiltered reply and filter per market afterwards.
 - Animations must respect `html[data-motion='off']` and `prefers-reduced-motion`.

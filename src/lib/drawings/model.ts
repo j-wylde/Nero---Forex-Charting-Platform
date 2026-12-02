@@ -528,6 +528,8 @@ export interface DrawingTemplate extends ToolDefaults {
   id: string;
   name: string;
   type: DrawingType;
+  /** The words written on the drawing; absent when it had none (and in older saves). */
+  text?: string;
 }
 
 export const MAX_TEMPLATES = 40;
@@ -536,6 +538,7 @@ export function isTemplate(value: unknown): value is DrawingTemplate {
   const t = value as DrawingTemplate;
   return Boolean(
     t && typeof t.id === 'string' && typeof t.name === 'string' && t.type in DRAWING_META &&
-      t.style && typeof t.style.color === 'string' && typeof t.textStyle === 'object' && typeof t.options === 'object',
+      t.style && typeof t.style.color === 'string' && typeof t.textStyle === 'object' && typeof t.options === 'object' &&
+      (t.text === undefined || typeof t.text === 'string'),
   );
 }

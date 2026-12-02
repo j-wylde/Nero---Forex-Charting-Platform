@@ -1,6 +1,6 @@
 # News providers: research notes
 
-Gathered 1 December 2026 for the pair news feature. **Not yet built.** Confirm limits and terms on the providers' own pages before launch; some points below come from third-party summaries.
+Gathered 1 December 2026 for the pair news feature. **Built 2 December 2026** (see "As built" at the end). Confirm limits and terms on the providers' own pages before launch; some points below come from third-party summaries.
 
 ## Marketaux (read from marketaux.com)
 
@@ -33,3 +33,13 @@ Benzinga, Quartr and Massive (formerly Polygon) offer news under their own plans
 5. Hide news during bar replay (it would reveal the future).
 6. Only `http(s)` links; render all provider text as text, never HTML.
 7. Add the new hosts to `scripts/check-providers.mjs`, stand-ins to `tests/e2e/fixtureServer.mjs`, and variables to `.env.example`.
+
+## As built (2 December 2026)
+
+- Shared, framework-free code: `src/lib/news/feed.ts` (types, Finnhub, Marketaux and RSS/Atom parsers, per-market keywords, whole-word matching, merge and de-duplicate, `timeAgo`). Server: `src/lib/market/server/news.ts`; route `GET /api/market/news?symbol=`; client call `fetchNews`.
+- Sources: Finnhub (`/news?category=forex|crypto|general`, `/company-news` for shares and funds), Marketaux (`search` or `symbols`, kept under 90 calls a day), Federal Reserve and ECB press feeds (no key; only for markets priced in USD or EUR). Tests also override each URL with `FINNHUB_API_URL`, `MARKETAUX_API_URL`, `FED_RSS_URL`, `ECB_RSS_URL`.
+- Caching: Finnhub 5 min, Marketaux 30 min, feeds 15 min; a failed service is not retried for 5 min and its last good items are kept. Cache holds each service's unfiltered reply; the market filter runs after it.
+- Simulated (Deriv synthetic) markets have no news. Crypto, commodities have no keyless source, so with no keys the panel says which key to add.
+- UI: News tab in the right sidebar (`components/news/NewsPanel.tsx`), card under the watchlist (`NewsCard.tsx`), article view with breadcrumb, link to the publisher (new tab, `noopener`), source list. All provider text is rendered as text. Hidden during bar replay.
+- Not done: change % beside related tickers (provider tickers do not map to the app's markets), BoE/BoJ feeds, a paywall-free full-article view (deliberately never scraped).
+- **Tested only against local stand-ins.** No live Finnhub, Marketaux, Fed or ECB request has been made from the build machine.
