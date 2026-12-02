@@ -4,30 +4,22 @@ In priority order. Update after every piece of work.
 
 ## Now
 
-- [ ] Pair news: card, list and article view ([docs/news-research.md](docs/news-research.md)); needs the owner's free Finnhub and/or Marketaux key
-- [ ] Deployment advice and guide (Vercel or Netlify; the app has a long-running price stream relay)
-- [ ] Owner: check the 1 December requests (arrow keys, Visibility, object tree, hand cursor, template delete, draggable dialogs, market panel)
-- [ ] Owner: confirm the ray-text and pending-position fixes
-- [ ] Browser steps for the drawing tools that have none yet (touch long press too)
+- [ ] Fetch `feature/pinets-integration`, run `npm install` to regenerate package-lock, then typecheck/tests/build; fix failures.
+- [ ] Validate PineTS adapter conversion for plots, shapes, inputs, alert events, strategy fills and equity against actual 0.14.0 runtime output.
+- [ ] Add Pine-aware CodeMirror linting and completions; remove old parser diagnostics from the editor when PineTS-native sources are used.
+- [ ] Confirm `request.security()` uses same-broker data or returns an explicit unavailable error; no cross-provider fallback.
+- [ ] Browser/e2e test worker execution and script-to-chart/settings/tester flows.
+- [ ] Pair news, deployment guide, owner checks, drawing browser tests (see prior handoff history).
 
 ## Before launch
 
-- [ ] Owner: run `npm run check:providers` on a weekday; confirm the Capital.com watchlist quotes and the Deriv live stream
-- [ ] Owner: create the Supabase project, run migrations 0001–0004, test sign-up, email and sync
-- [ ] Owner: obtain data licences that allow public display
-- [ ] Choose hosting that supports the long-running stream relay; deployment guide
-- [ ] Server-side alert worker with email or push
-- [ ] Content Security Policy, error monitoring, logging, CI
-- [ ] Firefox and Safari testing, accessibility pass, load test
+- [ ] Assess AGPL-3.0 requirements for source distribution/network interaction; include complete license and corresponding source.
+- [ ] Obtain market data licences for public display.
+- [ ] Owner: run live provider check and configure Supabase.
+- [ ] Server-side alerts, CSP, monitoring, Firefox/Safari, accessibility and load testing.
 
 ## Features still missing
 
-- [ ] ICT/SMC studies: order, breaker and mitigation blocks, inverse FVG, BOS/CHoCH/MSS, liquidity sweeps and pools, equal highs/lows, premium/discount, OTE, Judas swing, displacement, consequent encroachment (each needs written rules and no-repaint tests)
-- [ ] Volume profile (session, visible, fixed range) and anchored VWAP
-- [ ] Community: ideas, profiles, comments, likes, follows, notifications, share links, embeds
-- [ ] Calendar actual results and other weeks (licensed sources)
-- [ ] PDF analysis reports, print
-- [ ] Scripts: multi-timeframe data, formatting
-- [ ] Paid plans and billing (the limits layer exists in `src/lib/entitlements`; no payments or tier management)
-- [ ] Extended hours and market holidays
-- [ ] Watchlist sharing, cross-market drawing sync, custom layouts
+- [ ] PineTS parity gaps, reliable symbol/timeframe secondary contexts, plots with full visual fidelity and mark-to-market strategy equity.
+- [ ] Scripts: formatting and broader editor tooling.
+- [ ] Other established roadmap items (ICT/SMC studies, volume profile, community, calendar results, reports, extended sessions).
