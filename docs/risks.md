@@ -9,7 +9,7 @@
 | **Live data reliability** | Free sources have no service guarantee; hosts may be region blocked or change endpoints | Status label, reconnect, choice of broker; a licensed vendor for production |
 | **Forex has no central market** | Prices, highs, lows and volume differ between providers and from TradingView | Show the source; never mix sources in one series |
 | **History depth** | Varies by vendor, asset and interval; limits backtests and replay | Show where history ends; store licensed history server side later |
-| **Pine Script compatibility** | A full v6 implementation is very large and the language keeps changing | Own Pine-inspired language, grown incrementally with a published compatibility list. No compatibility claim until tested. PineTS is AGPL-3.0 or commercial: using it in a closed-source network service needs their commercial licence |
+| **Pine Script compatibility** | A full v6 implementation is very large and the language keeps changing | Own Pine-inspired language, grown incrementally with a published compatibility list. No compatibility claim until tested. |
 | **Running user scripts** | Code execution and denial of service | Interpret an AST (never `eval`), inside a Worker with step, memory and time limits |
 | **Backtest accuracy** | Bar data hides the order of intrabar moves | Orders fill on later bars under fixed, cautious rules; spread and slippage settings. Lower-timeframe fills are not built |
 | **Alerts need a server** | Alerts run only while a tab is open, and browser tabs sleep | Dedicated always-on worker; counts against provider limits |
@@ -20,4 +20,3 @@
 
 Supabase's free plan lists 500 MB database, 50,000 monthly active users, and pauses projects after a week without activity (<https://supabase.com/pricing>).
 
-PineTS licensing: <https://github.com/LuxAlgo/PineTS/wiki>.

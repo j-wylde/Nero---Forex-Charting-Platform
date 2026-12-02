@@ -11,9 +11,12 @@ export function getProvider(id: ProviderId): MarketDataProvider | undefined {
   return PROVIDERS.find((p) => p.id === id);
 }
 
-/** Keyed providers require valid server credentials, but may also be shown in production. */
+/**
+ * A keyed broker's data is licensed to the account holder, so a production
+ * deployment serves it only behind the site password.
+ */
 export function keyedDataAllowed(): boolean {
-  return true;
+  return process.env.NODE_ENV !== 'production' || Boolean(process.env.SITE_ACCESS_PASSWORD);
 }
 
 export const providerUsable = (p: MarketDataProvider) => p.isConfigured() && (!p.requiresKey || keyedDataAllowed());
@@ -24,7 +27,7 @@ export function unusableReason(p: MarketDataProvider): string {
     if (!p.isConfigured()) {
       return 'Capital.com is not set up. Add CAPITAL_API_KEY, CAPITAL_IDENTIFIER and CAPITAL_API_PASSWORD to the server environment and restart.';
     }
-    return 'Capital.com is currently unavailable.';
+    return 'Capital.com data is switched off on a public deployment until SITE_ACCESS_PASSWORD is set.';
   }
   return `${p.label} is switched off on this server.`;
 }
