@@ -677,6 +677,33 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await page.getByRole('button', { name: /^Remove (?!objects)/ }).first().click();
   });
 
+  await step('holding Shift while drawing a trend line makes it exactly horizontal, and 45 degrees', async () => {
+    await clear();
+    const box = await chartBox();
+    const x1 = box.x + box.width * 0.4, y1 = box.y + box.height * 0.45;
+    await chooseTool(page, 'Lines', 'Trend line');
+    await page.mouse.click(x1, y1);
+    await page.keyboard.down('Shift');
+    await page.mouse.move(x1 + 220, y1 + 6, { steps: 5 });
+    await page.mouse.click(x1 + 220, y1 + 6);
+    await page.keyboard.up('Shift');
+    await page.waitForTimeout(300);
+    let line = await last();
+    assert.equal(line.points[0].price, line.points[1].price, 'the line is not horizontal');
+    assert.notEqual(line.points[0].time, line.points[1].time);
+    await clear();
+    await chooseTool(page, 'Lines', 'Trend line');
+    await page.mouse.click(x1, y1);
+    await page.keyboard.down('Shift');
+    await page.mouse.move(x1 + 150, y1 + 140, { steps: 5 });
+    await page.mouse.click(x1 + 150, y1 + 140);
+    await page.keyboard.up('Shift');
+    await page.waitForTimeout(300);
+    line = await last();
+    assert.ok(line.points[1].price < line.points[0].price, 'the diagonal does not go down');
+    await clear();
+  });
+
   await step('zoom survives choosing a tool, and the axes still zoom while a tool is held', async () => {
     await clear();
     const box = await chartBox();

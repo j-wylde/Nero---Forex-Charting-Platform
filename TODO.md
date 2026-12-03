@@ -4,6 +4,7 @@ In priority order. Update after every piece of work.
 
 ## Now
 
+- [ ] Owner: say what Ctrl does while drawing a trend line on TradingView (not documented; not implemented). Shift-constrain while dragging an existing drawing's handle is also not done
 - [ ] Owner: check the 3 December zoom fixes (select a favourite tool while zoomed in: view must not change; drag price/time axis and wheel with a tool held). The first bug could not be reproduced here; report exact steps if it persists
 - [ ] Pine adapter: draw `fill()`, `barcolor()` and `plotcandle()` output (now skipped with a warning)
 - [ ] Owner: add `TICKSTREAM_API_KEY` (and `TICKSTREAM_PLAN`) to `.env.local`, open `TICKSTREAM:ES`, and report: status label, history depth, live ticks, watchlist quotes. Add tick-stream to `scripts/check-providers.mjs`

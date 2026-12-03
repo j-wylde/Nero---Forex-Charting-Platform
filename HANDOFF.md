@@ -2,6 +2,10 @@
 
 Updated 2 December 2026, about 00:50 Africa/Lagos. **Check the code before trusting this file.**
 
+## Shift while drawing (3 December)
+
+Holding Shift while placing the next point of any multi-click drawing locks it to the nearest multiple of 45° from the previous point (`DrawingLayer.aim`): exactly horizontal (same price), vertical (same time) or diagonal. Browser tested for the trend line (horizontal and diagonal); listed in the shortcuts dialog. **Ctrl is not implemented**: TradingView's help page documents only Shift, and I could not verify what Ctrl does there. Owner: describe what Ctrl does (or send a screenshot) and it can be added. Shift is read on mouse move and click, so pressing it without moving the mouse updates the preview at the next move. Not applied while dragging a handle of an existing drawing.
+
 ## Added 3 December: Pine adapter audit and zoom fixes
 
 **Indicators on PineTS.** `tests/pine-indicators.test.ts` runs 33 built-in indicators written as Pine v6 (Volume, OBV, MFI, CMF, VWAP, the averages, Supertrend, Ichimoku, SAR, Alligator, ADX, Aroon, RSI, TDI, MACD, Stochastics, CCI, Momentum, ROC, Williams %R, Bollinger, Keltner, Donchian, ATR, StdDev, HV, FVG, Sessions) through `runPineScript`; Volume, OBV, MFI and RSI are also compared number for number with the native indicator. All pass. The real defects were in the output adapter `chartOutput` (`pinets-runner.ts`): PineTS's internal `__labels__`/`__lines__`... keys were plotted as empty series, unnamed plots were titled `#0`, `hline` was drawn as a line instead of a level, and `bgcolor` became a bogus plot. Fixed: internal keys skipped, unnamed plots become `Plot N`, `hline` becomes `levels`, `bgcolor` becomes `backgrounds`. **Still not drawn** (a warning says so): `fill()`, `barcolor()`, `plotcandle()/plotbar()`. Built-in indicators in the app remain the native TypeScript ones; only user/template scripts use PineTS.

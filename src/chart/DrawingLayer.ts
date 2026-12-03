@@ -488,7 +488,7 @@ export class DrawingLayer {
         const anchor = this.anchor(point, true);
         if (anchor) this.brush = { points: [anchor], last: point };
       } else if (mode === 'path') this.extendPath(point);
-      else this.place(point);
+      else this.place(point, event.shiftKey);
       return;
     }
     if (this.ruler) {
@@ -547,7 +547,7 @@ export class DrawingLayer {
         }
         return;
       }
-      this.hover = this.anchor(point);
+      this.hover = this.aim(point, event.shiftKey);
       if (this.pending.length) this.host.refresh();
       return;
     }
@@ -795,8 +795,32 @@ export class DrawingLayer {
     this.host.refresh();
   }
 
-  private place(point: Point) {
+  /**
+   * Where the next point of a drawing goes. Holding Shift locks the line to the nearest
+   * multiple of 45 degrees from the previous point: exactly horizontal, vertical or diagonal.
+   */
+  private aim(point: Point, shift: boolean): Anchor | null {
     const anchor = this.anchor(point);
+    const from = this.pending.at(-1);
+    const view = shift && from && anchor ? this.projection() : null;
+    if (!view || !from || !anchor) return anchor;
+    const origin = view.toPoint(from);
+    const dx = point.x - origin.x;
+    const dy = point.y - origin.y;
+    if (!dx && !dy) return anchor;
+    const step = Math.PI / 4;
+    const angle = Math.round(Math.atan2(dy, dx) / step) * step;
+    const flat = Math.abs(Math.sin(angle)) < 1e-9;
+    const upright = Math.abs(Math.cos(angle)) < 1e-9;
+    if (flat) return { time: anchor.time, price: from.price };
+    if (upright) return { time: from.time, price: anchor.price };
+    // A diagonal: keep the distance along the line, drop the point onto it.
+    const length = Math.hypot(dx, dy) * Math.cos(Math.atan2(dy, dx) - angle);
+    return this.anchor({ x: origin.x + length * Math.cos(angle), y: origin.y + length * Math.sin(angle) }) ?? anchor;
+  }
+
+  private place(point: Point, shift = false) {
+    const anchor = this.aim(point, shift);
     const { tool } = this.state;
     if (!anchor || !tool) return;
     this.pending.push(anchor);

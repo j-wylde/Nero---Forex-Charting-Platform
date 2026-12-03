@@ -16,6 +16,7 @@ const GENERAL: Array<[string, string]> = [
   ['Esc', 'Put the tool away'],
   ['Enter', 'Finish a path'],
   ['Shift + click', 'Measure price, bars and time'],
+  ['Hold Shift while drawing', 'Lock a line to horizontal, vertical or 45°'],
   ['Right click', 'Chart and drawing menu'],
   ['Alt + A', 'Reset to the latest bars'],
   ['Shift + → / ↓', 'Replay: step forward, play or pause'],
