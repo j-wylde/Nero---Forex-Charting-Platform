@@ -70,14 +70,37 @@ function chartOutput(ctx: PineContext, candles: Candle[]): { drawing: ScriptDraw
   const plots: PlotOutput[] = [];
   const shapes: ShapeOutput[] = [];
   const levels: LevelOutput[] = [];
-  const entries = Object.entries(ctx.plots ?? {});
+  const backgrounds: Array<{ index: number; color: string }> = [];
+  const unsupported = new Set<string>();
+  // PineTS keeps its own drawing objects (labels, lines, boxes ...) under __name__ keys.
+  const entries = Object.entries(ctx.plots ?? {}).filter(([key]) => !/^__.*__$/.test(key));
+  let unnamed = 0;
 
   if (entries.length > MAX_PLOTS) warnings.push(`Only the first ${MAX_PLOTS} PineTS plot series are displayed.`);
   for (const [key, raw] of entries.slice(0, MAX_PLOTS)) {
     const plot = raw as PinePlot;
     const options = plot.options ?? {};
-    const title = String(plot.title ?? key);
+    const rawTitle = String(plot.title ?? key);
     const data = (plot.data ?? []).slice(-candles.length);
+    const style = String(options.style ?? '');
+    if (style === 'hline') {
+      const point = data.find((p) => typeof p.value === 'number' && Number.isFinite(p.value));
+      if (point) levels.push({ price: point.value as number, color: asColor(options.color), title: /^(hline)?#?\d*$/.test(rawTitle) ? '' : rawTitle });
+      continue;
+    }
+    if (style === 'background' || /^bgcolor/.test(key) || /^bgcolor/.test(rawTitle)) {
+      data.forEach((point) => {
+        const color = point.options?.color;
+        if (point.value === null || point.value === undefined || point.value === false || typeof color !== 'string' || !color) return;
+        const index = candles.findIndex((c) => c.time * 1000 === point.time);
+        if (index >= 0) backgrounds.push({ index, color });
+      });
+      continue;
+    }
+    if (style === 'fill' || key === 'fill' || /^fill/.test(key)) { unsupported.add('fill()'); continue; }
+    if (style === 'barcolor' || /^barcolor/.test(key)) { unsupported.add('barcolor()'); continue; }
+    if (style === 'candle' || style === 'bar') { unsupported.add('plotcandle()/plotbar()'); continue; }
+    const title = /^#?\d+$/.test(rawTitle) || /^plot_?\d*$/i.test(rawTitle) ? `Plot ${++unnamed}` : rawTitle;
     if (options.style === 'shape' || options.shape !== undefined) {
       const shape = String(options.shape ?? 'circle').replace(/^shape\./, '');
       const styleMap: Record<string, ShapeOutput['style']> = {
@@ -117,13 +140,11 @@ function chartOutput(ctx: PineContext, candles: Candle[]): { drawing: ScriptDraw
       ...(colors.some(Boolean) ? { colors: colors.map((value) => value || color) } : {}),
     });
   }
-  if (ctx.plots && entries.some(([, p]) => (p as PinePlot).options?.style === 'background')) {
-    warnings.push('PineTS background fills are not rendered by the current chart adapter yet.');
-  }
+  if (unsupported.size) warnings.push(`Not drawn by the chart yet: ${[...unsupported].join(', ')}.`);
   return {
     drawing: {
       overlay: Boolean(ctx.indicator?.overlay ?? ctx.strategy?.config?.overlay ?? false),
-      plots, levels, shapes, backgrounds: [],
+      plots, levels, shapes, backgrounds,
     },
     warnings,
   };

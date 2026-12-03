@@ -677,6 +677,50 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await page.getByRole('button', { name: /^Remove (?!objects)/ }).first().click();
   });
 
+  await step('zoom survives choosing a tool, and the axes still zoom while a tool is held', async () => {
+    await clear();
+    const box = await chartBox();
+    const view = () => page.locator('[data-view]').first().getAttribute('data-view');
+    const cx = box.x + box.width * 0.5, cy = box.y + box.height * 0.4;
+    await page.mouse.move(cx, cy);
+    for (let i = 0; i < 4; i += 1) { await page.mouse.wheel(0, -300); await page.waitForTimeout(100); }
+    await page.mouse.move(box.x + box.width - 25, cy); await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 25, cy - 80, { steps: 8 }); await page.mouse.up();
+    await page.mouse.move(box.x + 5, box.y + 5);
+    await page.waitForTimeout(600);
+    const zoomed = await view();
+    assert.ok(zoomed, 'the chart does not report its view');
+    // Choosing a tool leaves the view exactly as it was.
+    await chooseTool(page, 'Lines', 'Trend line');
+    await page.mouse.move(box.x + 5, box.y + 5);
+    await page.waitForTimeout(700);
+    assert.equal(await view(), zoomed, 'choosing a tool changed the zoom');
+    // With the tool held, the price axis, the time axis and the wheel still zoom.
+    const dragAxis = async (x, y, dx, dy) => {
+      await page.mouse.move(x, y); await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, { steps: 8 }); await page.mouse.up();
+      await page.waitForTimeout(400);
+    };
+    let last = await view();
+    await dragAxis(box.x + box.width - 25, cy, 0, -90);
+    assert.notEqual(await view(), last, 'the price axis does not zoom with a tool held');
+    last = await view();
+    await dragAxis(box.x + box.width * 0.5, box.y + box.height - 12, 140, 0);
+    assert.notEqual(await view(), last, 'the time axis does not zoom with a tool held');
+    last = await view();
+    await page.mouse.move(cx, cy); await page.mouse.wheel(0, -300); await page.waitForTimeout(400);
+    assert.notEqual(await view(), last, 'the wheel does not zoom with a tool held');
+    // Dragging inside the chart still draws and does not pan.
+    last = await view();
+    await page.mouse.move(cx - 120, cy + 40); await page.mouse.down();
+    await page.mouse.move(cx + 120, cy - 40, { steps: 8 }); await page.mouse.up();
+    await page.waitForTimeout(300);
+    assert.equal(await view(), last, 'drawing panned the chart');
+    assert.equal((await drawings()).length, 1, 'the trend line was not drawn');
+    await page.keyboard.press('Escape');
+    await clear();
+  });
+
   await step('the market panel drags taller and shows performance and seasonals', async () => {
     const panel = page.getByRole('region', { name: 'Selected market' });
     const start = await panel.boundingBox();

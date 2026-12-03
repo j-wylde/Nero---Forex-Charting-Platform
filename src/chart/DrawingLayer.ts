@@ -415,8 +415,19 @@ export class DrawingLayer {
     return { time: indexToTime(candles, index, this.host.step()), price: price as number };
   }
 
+  /**
+   * While a tool is in use the chart body must not pan, because a drag draws. The scales
+   * stay usable, as in other charting tools: the wheel, pinch and dragging the price or time
+   * axis still zoom. Only a gesture under way (moving a drawing, rubbing out, measuring) holds everything.
+   */
   private lockScroll(locked: boolean) {
-    this.host.chart().applyOptions({ handleScroll: !locked, handleScale: !locked });
+    const gesture = this.drag !== null || this.erasing || (this.ruler !== null && !this.ruler.done) || this.host.held();
+    this.host.chart().applyOptions(locked
+      ? {
+        handleScroll: { mouseWheel: true, pressedMouseMove: false, horzTouchDrag: false, vertTouchDrag: false },
+        handleScale: { mouseWheel: !gesture, pinch: !gesture, axisPressedMouseMove: gesture ? false : { time: true, price: true }, axisDoubleClickReset: !gesture },
+      }
+      : { handleScroll: true, handleScale: true });
   }
 
   /** The topmost drawing under the pointer, preferring a handle of the selected one. */

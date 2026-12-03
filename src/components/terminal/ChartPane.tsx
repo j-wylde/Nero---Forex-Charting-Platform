@@ -292,7 +292,7 @@ export function ChartPane({ index }: { index: number }) {
       {active && <DrawingEditor />}
       {active && tool && !picking && (
         <div role="toolbar" aria-label={`${DRAWING_META[tool].label} tool`}
-          className="anim-fade absolute inset-x-0 top-1.5 z-20 mx-auto flex w-max items-center gap-1 rounded-lg border border-line bg-raised p-1 pl-2.5 shadow-lg shadow-black/25">
+          className="anim-fade absolute top-[6.25rem] left-2 z-20 flex w-max items-center gap-1 rounded-lg border border-line bg-raised p-1 pl-2.5 shadow-lg shadow-black/25">
           <span className="pr-1 text-xs text-mute select-none">{DRAWING_META[tool].label}</span>
           <DrawingTemplatesMenu type={tool} variant="text" />
         </div>

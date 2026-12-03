@@ -443,6 +443,18 @@ export class ChartController {
     return this.config.animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
+  /** Only the crosshair: choosing a tool changes it, and must not touch the scales. */
+  private applyCrosshair() {
+    const hairs = { color: this.config.canvas?.crosshair ?? '#758696', labelBackgroundColor: this.config.canvas?.crosshair ?? '#4c525e' };
+    this.chart.applyOptions({
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { ...hairs, visible: this.crosshairVisible, labelVisible: this.crosshairVisible },
+        horzLine: { ...hairs, visible: this.crosshairVisible, labelVisible: this.crosshairVisible },
+      },
+    });
+  }
+
   private applyOptions() {
     const c = this.colors;
     const { timezone, scale, grid, canvas } = this.config;
@@ -501,6 +513,7 @@ export class ChartController {
         if (script.overlay) this.paintShapes(ctx, script, this.main!);
       }
       this.drawings.paint(ctx, width, height);
+      this.publishView(height);
       // Reported after the paint, so listeners may safely update the page.
       queueMicrotask(() => this.alerts.report());
     });
@@ -835,6 +848,19 @@ export class ChartController {
     return a + (b - a) * (index - base);
   }
 
+  /**
+   * The visible time range and price range as an attribute of the chart's element, so
+   * tests can tell whether the view moved. Written only when it changes.
+   */
+  private publishView(height: number) {
+    const range = this.chart.timeScale().getVisibleLogicalRange();
+    const top = this.main?.coordinateToPrice(0);
+    const bottom = this.main?.coordinateToPrice(height);
+    if (!range || top == null || bottom == null) return;
+    const text = `${range.from.toFixed(2)}|${range.to.toFixed(2)}|${(top as number).toPrecision(8)}|${(bottom as number).toPrecision(8)}`;
+    if (this.container.dataset.view !== text) this.container.dataset.view = text;
+  }
+
   private paintBackdrop(ctx: CanvasRenderingContext2D, height: number) {
     const range = this.chart.timeScale().getVisibleLogicalRange();
     if (!range || !this.display.length || !this.main) return;
@@ -1006,7 +1032,7 @@ export class ChartController {
     const aiming = state.tool !== null || state.zooming;
     const changed = aiming !== this.aiming;
     this.aiming = aiming;
-    if (changed && this.config.cursor !== 'cross') this.applyOptions();
+    if (changed && this.config.cursor !== 'cross') this.applyCrosshair();
     this.drawings.set(state);
   }
 

@@ -2,6 +2,12 @@
 
 Updated 2 December 2026, about 00:50 Africa/Lagos. **Check the code before trusting this file.**
 
+## Added 3 December: Pine adapter audit and zoom fixes
+
+**Indicators on PineTS.** `tests/pine-indicators.test.ts` runs 33 built-in indicators written as Pine v6 (Volume, OBV, MFI, CMF, VWAP, the averages, Supertrend, Ichimoku, SAR, Alligator, ADX, Aroon, RSI, TDI, MACD, Stochastics, CCI, Momentum, ROC, Williams %R, Bollinger, Keltner, Donchian, ATR, StdDev, HV, FVG, Sessions) through `runPineScript`; Volume, OBV, MFI and RSI are also compared number for number with the native indicator. All pass. The real defects were in the output adapter `chartOutput` (`pinets-runner.ts`): PineTS's internal `__labels__`/`__lines__`... keys were plotted as empty series, unnamed plots were titled `#0`, `hline` was drawn as a line instead of a level, and `bgcolor` became a bogus plot. Fixed: internal keys skipped, unnamed plots become `Plot N`, `hline` becomes `levels`, `bgcolor` becomes `backgrounds`. **Still not drawn** (a warning says so): `fill()`, `barcolor()`, `plotcandle()/plotbar()`. Built-in indicators in the app remain the native TypeScript ones; only user/template scripts use PineTS.
+
+**Zoom bugs.** (1) Choosing a tool from the favourites bar zoomed the chart out: I could not reproduce it in the test browser; the likely cause was `setDrawingState` re-applying the full chart options on every tool change, so it now updates only the crosshair (`applyCrosshair`). The chart publishes its view as `data-view` (visible range and price range) for the new browser step. **If the owner still sees it, it is not fixed**; ask for the steps. (2) With a tool held, the price axis, time axis and wheel did nothing: `DrawingLayer.lockScroll` now blocks only dragging the chart body (a drag draws) and touch panning; the scales stay usable, and everything is held only during a gesture (moving a drawing, eraser, ruler). The held-tool Templates bar moved from top centre to under the header at the left, because it covered the OHLC chip.
+
 ## Added after the six fixes (2 December, evening): tick-stream futures and the article reader
 
 **Tick-stream (futures) — implemented, tested against local stand-ins only, never against the live service** (no key was available here; the sign-up page, docs and endpoints were read on 2 December 2026).
