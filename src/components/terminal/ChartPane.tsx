@@ -40,6 +40,8 @@ export function ChartPane({ index }: { index: number }) {
   const theme = useWorkspace((s) => s.chartTheme);
   const drawings = useWorkspace((s) => s.drawings[paneDocument(s, index).symbol] ?? NO_DRAWINGS);
   const selected = useWorkspace((s) => (s.multi.active === index ? s.selectedDrawing : null));
+  const alsoRaw = useWorkspace((s) => s.alsoSelected);
+  const also = useMemo(() => (selected ? alsoRaw : []), [selected, alsoRaw]);
   const tool = useWorkspace((s) => s.tool);
   const magnet = useWorkspace((s) => s.magnet);
   const cursor = useWorkspace((s) => s.cursor);
@@ -101,6 +103,7 @@ export function ChartPane({ index }: { index: number }) {
       onNeedHistory: () => void feed.current?.loadOlder(),
       onDrawings: (list) => useWorkspace.getState().commitDrawings(list, current.current.symbol),
       onSelect: (id) => useWorkspace.getState().select(id),
+      onSelectMany: (ids) => useWorkspace.getState().selectMany(ids),
       onToolDone: () => useWorkspace.setState({ tool: null }),
       onContextMenu: (request) => useRuntime.setState({ chartMenu: { ...request, pane: index } }),
       onZoomDone: () => useRuntime.setState({ zooming: false }),
@@ -162,9 +165,9 @@ export function ChartPane({ index }: { index: number }) {
   }, [alerts, symbol, replaying]);
   useEffect(() => {
     controller.current?.setDrawingState({
-      drawings, selected, tool, magnet, styles: toolStyles, stay, locked, zooming, hideAll: hidden,
+      drawings, selected, also, tool, magnet, styles: toolStyles, stay, locked, zooming, hideAll: hidden,
     });
-  }, [drawings, selected, tool, magnet, toolStyles, hidden, stay, locked, zooming]);
+  }, [drawings, selected, also, tool, magnet, toolStyles, hidden, stay, locked, zooming]);
   // Picking a drawing tool puts the zoom tool away, and shows hidden drawings
   // so the new one can be seen.
   useEffect(() => {

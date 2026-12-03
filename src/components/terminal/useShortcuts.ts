@@ -90,6 +90,7 @@ export function useShortcuts() {
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && w.selectedDrawing) {
         e.preventDefault();
+        if (w.alsoSelected.length) return w.removeDrawings([w.selectedDrawing, ...w.alsoSelected]);
         const drawing = w.drawings[w.chart.symbol]?.find((d) => d.id === w.selectedDrawing);
         if (drawing && !drawing.locked) w.removeDrawing(drawing.id);
         return;

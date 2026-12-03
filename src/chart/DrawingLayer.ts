@@ -35,6 +35,8 @@ export interface DrawingHost {
   refresh(): void;
   onChange(drawings: Drawing[]): void;
   onSelect(id: string | null): void;
+  /** Ctrl + click gathered several drawings; the last is the main one. */
+  onSelectMany(ids: string[]): void;
   onToolDone(): void;
   /** A drawing's settings were asked for, by double click or by placing text. */
   onEdit(id: string): void;
@@ -50,6 +52,8 @@ export interface DrawingHost {
 export interface DrawingState {
   drawings: Drawing[];
   selected: string | null;
+  /** Further drawings chosen with Ctrl + click. */
+  also: string[];
   tool: DrawingType | null;
   magnet: boolean;
   styles: ToolStyles;
@@ -70,6 +74,11 @@ interface Drag {
   draft: Drawing | null;
   /** Ctrl + drag: the dragged drawing is a copy, added only once it has moved. */
   cloning?: boolean;
+  /** Moving a group: the others' starting shapes, and where they are now. */
+  others?: Drawing[];
+  drafts?: Drawing[];
+  /** A plain click on a member of a group chooses it alone, unless the press turns into a drag. */
+  collapse?: string;
 }
 
 /** A measurement that is shown until the next click and never saved. */
@@ -86,7 +95,7 @@ const ERASER = `url("data:image/svg+xml,${encodeURIComponent(
 )}") 6 18, pointer`;
 
 const IDLE: DrawingState = {
-  drawings: [], selected: null, tool: null, magnet: false, styles: {}, stay: false, locked: false, zooming: false, hideAll: false,
+  drawings: [], selected: null, also: [], tool: null, magnet: false, styles: {}, stay: false, locked: false, zooming: false, hideAll: false,
 };
 
 /** Pointer interaction and rendering for drawing objects on the price pane. */
@@ -238,10 +247,11 @@ export class DrawingLayer {
     if (!view) return;
     const colors = this.host.colors();
     const { drawings, selected, tool, styles } = this.state;
+    const also = new Set(this.state.also);
     for (const drawing of drawings) {
       if (!this.shown(drawing)) continue;
-      const shown = this.drag?.draft?.id === drawing.id ? this.drag.draft : drawing;
-      this.textBoxes.set(drawing.id, drawShape(ctx, shown, view, colors, drawing.id === selected, drawing.id === this.hovered));
+      const shown = this.drag?.draft?.id === drawing.id ? this.drag.draft : this.drag?.drafts?.find((d) => d.id === drawing.id) ?? drawing;
+      this.textBoxes.set(drawing.id, drawShape(ctx, shown, view, colors, drawing.id === selected || also.has(drawing.id), drawing.id === this.hovered));
     }
     if (this.drag?.cloning && this.drag.draft) {
       drawShape(ctx, this.drag.draft, view, colors, true);
@@ -473,10 +483,22 @@ export class DrawingLayer {
   }
 
   private select(id: string | null) {
-    if (id === this.state.selected) return;
+    if (id === this.state.selected && !this.state.also.length) return;
     this.state.selected = id;
+    this.state.also = [];
     this.buildLabels();
     this.host.onSelect(id);
+    this.host.refresh();
+  }
+
+  /** Ctrl + click: adds a drawing to the chosen ones, or takes it out. */
+  private toggleInGroup(id: string) {
+    const group = [...this.state.also, ...(this.state.selected ? [this.state.selected] : [])];
+    const next = group.includes(id) ? group.filter((g) => g !== id) : [...group, id];
+    this.state.selected = next.at(-1) ?? null;
+    this.state.also = next.slice(0, -1);
+    this.buildLabels();
+    this.host.onSelectMany(next);
     this.host.refresh();
   }
 
@@ -525,17 +547,23 @@ export class DrawingLayer {
       return;
     }
     const hit = this.target(point, event.pointerType);
-    if (hit && this.ctrl && hit.handle === null && !hit.drawing.locked && !this.state.locked) {
+    if (hit && this.ctrl && hit.handle === null && !this.state.locked) {
+      // Ctrl + click picks or drops it from the group; Ctrl + drag leaves it and drags a copy.
       // Ctrl + drag leaves the drawing where it is and carries a copy of it away.
       const copy: Drawing = { ...hit.drawing, id: uid(), style: { ...hit.drawing.style }, points: hit.drawing.points.map((p) => ({ ...p })) };
-      this.drag = { original: copy, handle: null, start: point, draft: null, cloning: true };
+      this.drag = { original: copy, handle: null, start: point, draft: null, cloning: true, collapse: hit.drawing.id };
       this.lockScroll(true);
       this.setCursor();
       return;
     }
-    this.select(hit?.drawing.id ?? null);
+    const inGroup = hit !== null && this.state.also.length > 0 && hit.handle === null &&
+      (hit.drawing.id === this.state.selected || this.state.also.includes(hit.drawing.id));
+    if (!inGroup) this.select(hit?.drawing.id ?? null);
     if (hit && !hit.drawing.locked && !this.state.locked) {
-      this.drag = { original: hit.drawing, handle: hit.handle, start: point, draft: null };
+      const others = inGroup
+        ? this.state.drawings.filter((d) => d.id !== hit.drawing.id && !d.locked && (d.id === this.state.selected || this.state.also.includes(d.id)))
+        : undefined;
+      this.drag = { original: hit.drawing, handle: hit.handle, start: point, draft: null, others, collapse: inGroup ? hit.drawing.id : undefined };
       this.lockScroll(true);
       this.setCursor();
     } else this.panFrom = point;
@@ -613,6 +641,7 @@ export class DrawingLayer {
         else dx = 0;
       }
       this.drag.draft = this.translate(original, dx, dy);
+      if (this.drag.others) this.drag.drafts = this.drag.others.flatMap((d) => this.translate(d, dx, dy) ?? []);
     }
     this.host.refresh();
   };
@@ -762,11 +791,20 @@ export class DrawingLayer {
       return;
     }
     if (!this.drag) return;
-    const { draft, cloning } = this.drag;
+    const { draft, cloning, drafts, collapse } = this.drag;
     this.drag = null;
     this.lockScroll(false);
     this.setCursor();
-    if (draft && cloning) {
+    if (!draft && collapse) {
+      // No movement: a click. With Ctrl it joins or leaves the group, otherwise it is chosen alone.
+      if (cloning) this.toggleInGroup(collapse);
+      else this.select(collapse);
+    } else if (draft && !cloning && drafts?.length) {
+      const moved = new Map([draft, ...drafts].map((d) => [d.id, d]));
+      this.state.drawings = this.state.drawings.map((d) => moved.get(d.id) ?? d);
+      this.buildLabels();
+      this.host.onChange(this.state.drawings);
+    } else if (draft && cloning) {
       this.state.drawings = [...this.state.drawings, draft];
       this.select(draft.id);
       this.buildLabels();

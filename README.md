@@ -2,7 +2,7 @@
 
 A charting terminal for forex, metals, indices, commodities, crypto, stocks and ETFs, built with Next.js, React, TypeScript, Tailwind CSS, Zustand, TanStack Query, TradingView Lightweight Charts™ and Supabase.
 
-**Continuing this project?** Start with [HANDOFF.md](HANDOFF.md) and [CLAUDE.md](CLAUDE.md).
+**Continuing this project?** Start with [CLAUDE.md](CLAUDE.md).
 
 **This is not yet the full product in the brief.** Charting, drawings, multi-chart layouts, watchlists, the screener, scripting, backtesting, bar replay, alerts, the journal and a weekly economic calendar are built. Community features, news, PDF reports and a server-side alert worker are not. See [PROJECT_STATUS.md](PROJECT_STATUS.md) and [TODO.md](TODO.md).
 

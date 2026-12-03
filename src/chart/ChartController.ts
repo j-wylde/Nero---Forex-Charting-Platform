@@ -58,6 +58,7 @@ export interface ChartEvents {
   onNeedHistory(): void;
   onDrawings(drawings: Drawing[]): void;
   onSelect(id: string | null): void;
+  onSelectMany(ids: string[]): void;
   onToolDone(): void;
   onEditDrawing(id: string): void;
   onContextMenu(request: ContextRequest): void;
@@ -151,6 +152,7 @@ export class ChartController {
       refresh: () => this.overlay?.refresh(),
       onChange: (d) => events.onDrawings(d),
       onSelect: (id) => events.onSelect(id),
+      onSelectMany: (ids) => events.onSelectMany(ids),
       onToolDone: () => events.onToolDone(),
       held: () => this.alerts.dragging,
       claimed: (x, y, pointerType) => this.alerts.covers(x, y, pointerType),

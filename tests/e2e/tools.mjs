@@ -751,6 +751,42 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await clear();
   });
 
+  await step('Ctrl+click gathers drawings; they move together and Delete removes them all', async () => {
+    await clear();
+    const box = await chartBox();
+    const x1 = box.x + box.width * 0.2, y1 = box.y + box.height * 0.3;
+    for (const dx of [0, 250]) {
+      await chooseTool(page, 'Shapes', 'Rectangle');
+      await page.mouse.click(x1 + dx, y1);
+      await page.mouse.move(x1 + dx + 100, y1 + 100, { steps: 4 });
+      await page.mouse.click(x1 + dx + 100, y1 + 100);
+      await page.waitForTimeout(200);
+    }
+    assert.equal((await drawings()).length, 2);
+    const first = (await drawings()).map((d) => d.points.map((p) => p.price));
+    await page.mouse.click(x1 + 25, y1);
+    await page.keyboard.down('Control');
+    await page.mouse.click(x1 + 275, y1);
+    await page.keyboard.up('Control');
+    assert.equal((await drawings()).length, 2, 'Ctrl+click made a copy');
+    // Dragging one of the chosen two carries both.
+    await page.mouse.move(x1 + 25, y1);
+    await page.mouse.down();
+    await page.mouse.move(x1 + 25, y1 + 60, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    const moved = (await drawings()).map((d) => d.points.map((p) => p.price));
+    assert.notDeepEqual(moved[0], first[0], 'the first did not move');
+    assert.notDeepEqual(moved[1], first[1], 'the second did not move with it');
+    await page.keyboard.press('Delete');
+    await page.waitForTimeout(300);
+    assert.equal((await drawings()).length, 0, 'Delete did not remove both');
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(300);
+    assert.equal((await drawings()).length, 2, 'one undo did not bring both back');
+    await clear();
+  });
+
   await step('zoom survives choosing a tool, and the axes still zoom while a tool is held', async () => {
     await clear();
     const box = await chartBox();

@@ -159,6 +159,8 @@ interface Snapshot {
 export interface WorkspaceState extends PersistedState {
   tool: DrawingType | null;
   selectedDrawing: string | null;
+  /** Drawings chosen with Ctrl + click besides the main one. Meaningful only while `selectedDrawing` is set. */
+  alsoSelected: string[];
   clipboard: Drawing | null;
   past: Snapshot[];
   future: Snapshot[];
@@ -216,6 +218,10 @@ export interface WorkspaceState extends PersistedState {
   commitDrawings(list: Drawing[], symbol?: string): void;
   updateDrawing(id: string, patch: Partial<Drawing>): void;
   removeDrawing(id: string): void;
+  /** Several drawings at once, as one undo step. Locked ones stay. */
+  removeDrawings(ids: string[]): void;
+  /** Chooses several drawings; the last is the main one. */
+  selectMany(ids: string[]): void;
   copySelected(): void;
   paste(): void;
   undo(): void;
@@ -568,6 +574,7 @@ export const useWorkspace = create<WorkspaceState>()(
         ...defaultPersisted(),
         tool: null,
         selectedDrawing: null,
+        alsoSelected: [],
         clipboard: null,
         past: [],
         future: [],
@@ -679,7 +686,8 @@ export const useWorkspace = create<WorkspaceState>()(
         },
 
         setTool: (tool) => set({ tool, selectedDrawing: null }),
-        select: (selectedDrawing) => set({ selectedDrawing }),
+        select: (selectedDrawing) => set({ selectedDrawing, alsoSelected: [] }),
+        selectMany: (ids) => set({ selectedDrawing: ids.at(-1) ?? null, alsoSelected: ids.slice(0, -1) }),
         toggleMagnet: () => set((s) => ({ magnet: !s.magnet })),
         toggleFavoriteTool: (tool) =>
           set((s) => {
@@ -794,6 +802,13 @@ export const useWorkspace = create<WorkspaceState>()(
           record();
           writeDrawings(symbolDrawings().filter((d) => d.id !== id));
           if (get().selectedDrawing === id) set({ selectedDrawing: null });
+        },
+        removeDrawings: (ids) => {
+          const gone = new Set(symbolDrawings().filter((d) => ids.includes(d.id) && !d.locked).map((d) => d.id));
+          if (!gone.size) return;
+          record();
+          writeDrawings(symbolDrawings().filter((d) => !gone.has(d.id)));
+          set({ selectedDrawing: null, alsoSelected: [] });
         },
         copySelected: () => {
           const found = symbolDrawings().find((d) => d.id === get().selectedDrawing);
