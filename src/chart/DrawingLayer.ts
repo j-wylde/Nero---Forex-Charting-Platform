@@ -1,3 +1,4 @@
+import { uid } from '@/lib/uid';
 import type { IChartApi, ISeriesApi, ISeriesPrimitiveAxisView, Logical, SeriesType } from 'lightweight-charts';
 import { indexToTime, timeToIndex, type Point } from '@/lib/drawings/geometry';
 import {
@@ -67,6 +68,8 @@ interface Drag {
   handle: number | null;
   start: Point;
   draft: Drawing | null;
+  /** Ctrl + drag: the dragged drawing is a copy, added only once it has moved. */
+  cloning?: boolean;
 }
 
 /** A measurement that is shown until the next click and never saved. */
@@ -95,6 +98,8 @@ export class DrawingLayer {
   private textBoxes = new Map<string, TextBox | null>();
   private pending: Anchor[] = [];
   private hover: Anchor | null = null;
+  /** Ctrl (or Cmd) is down: flips the magnet for the point being placed or moved. */
+  private ctrl = false;
   private pressed: Point | null = null;
   private drag: Drag | null = null;
   /** Points of the brush stroke being drawn, and where the last one was on screen. */
@@ -237,6 +242,9 @@ export class DrawingLayer {
       if (!this.shown(drawing)) continue;
       const shown = this.drag?.draft?.id === drawing.id ? this.drag.draft : drawing;
       this.textBoxes.set(drawing.id, drawShape(ctx, shown, view, colors, drawing.id === selected, drawing.id === this.hovered));
+    }
+    if (this.drag?.cloning && this.drag.draft) {
+      drawShape(ctx, this.drag.draft, view, colors, true);
     }
     if (tool && this.brush && this.brush.points.length > 1) {
       drawShape(ctx, createDrawing(tool, this.brush.points, toolDefaults(tool, styles)), view, colors, false);
@@ -401,7 +409,7 @@ export class DrawingLayer {
       if (here !== null && next !== null && next !== here) index += (point.x - here) / (next - here);
     } else {
       const bar = candles[index];
-      if (this.state.magnet && bar) {
+      if (this.state.magnet !== this.ctrl && bar) {
         let best = 40;
         for (const candidate of [bar.open, bar.high, bar.low, bar.close]) {
           const y = series.priceToCoordinate(candidate);
@@ -474,6 +482,7 @@ export class DrawingLayer {
 
   private down = (event: PointerEvent) => {
     if (event.button !== 0) return;
+    this.ctrl = event.ctrlKey || event.metaKey;
     const point = this.locate(event);
     if (!point) return;
     const { tool, zooming } = this.state;
@@ -499,7 +508,8 @@ export class DrawingLayer {
       this.host.refresh();
       return;
     }
-    if (event.shiftKey) {
+    // Shift + click measures, but over a drawing Shift + drag moves it along one axis.
+    if (event.shiftKey && !this.target(point, event.pointerType)) {
       const from = this.anchor(point);
       if (!from) return;
       this.select(null);
@@ -515,6 +525,14 @@ export class DrawingLayer {
       return;
     }
     const hit = this.target(point, event.pointerType);
+    if (hit && this.ctrl && hit.handle === null && !hit.drawing.locked && !this.state.locked) {
+      // Ctrl + drag leaves the drawing where it is and carries a copy of it away.
+      const copy: Drawing = { ...hit.drawing, id: uid(), style: { ...hit.drawing.style }, points: hit.drawing.points.map((p) => ({ ...p })) };
+      this.drag = { original: copy, handle: null, start: point, draft: null, cloning: true };
+      this.lockScroll(true);
+      this.setCursor();
+      return;
+    }
     this.select(hit?.drawing.id ?? null);
     if (hit && !hit.drawing.locked && !this.state.locked) {
       this.drag = { original: hit.drawing, handle: hit.handle, start: point, draft: null };
@@ -525,6 +543,7 @@ export class DrawingLayer {
   };
 
   private move = (event: PointerEvent) => {
+    this.ctrl = event.ctrlKey || event.metaKey;
     const point = this.locate(event);
     if (this.press && (!point || Math.hypot(point.x - this.press.at.x, point.y - this.press.at.y) > 8)) this.endPress();
     if (!point) {
@@ -586,7 +605,14 @@ export class DrawingLayer {
       const to = this.anchor(point);
       if (to) this.drag.draft = moveHandle(original, handle, to);
     } else {
-      this.drag.draft = this.translate(original, point.x - start.x, point.y - start.y);
+      let dx = point.x - start.x;
+      let dy = point.y - start.y;
+      // Shift keeps the move along one axis: across the chart or straight up and down.
+      if (event.shiftKey) {
+        if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
+        else dx = 0;
+      }
+      this.drag.draft = this.translate(original, dx, dy);
     }
     this.host.refresh();
   };
@@ -736,11 +762,16 @@ export class DrawingLayer {
       return;
     }
     if (!this.drag) return;
-    const { draft } = this.drag;
+    const { draft, cloning } = this.drag;
     this.drag = null;
     this.lockScroll(false);
     this.setCursor();
-    if (draft) {
+    if (draft && cloning) {
+      this.state.drawings = [...this.state.drawings, draft];
+      this.select(draft.id);
+      this.buildLabels();
+      this.host.onChange(this.state.drawings);
+    } else if (draft) {
       this.state.drawings = this.state.drawings.map((d) => (d.id === draft.id ? draft : d));
       this.buildLabels();
       this.host.onChange(this.state.drawings);
@@ -808,6 +839,12 @@ export class DrawingLayer {
     const dx = point.x - origin.x;
     const dy = point.y - origin.y;
     if (!dx && !dy) return anchor;
+    const { tool } = this.state;
+    if (tool === 'rect' || tool === 'ellipse') {
+      // A square (or a circle, for the ellipse): the same distance across and down.
+      const side = Math.max(Math.abs(dx), Math.abs(dy));
+      return this.anchor({ x: origin.x + Math.sign(dx || 1) * side, y: origin.y + Math.sign(dy || 1) * side }) ?? anchor;
+    }
     const step = Math.PI / 4;
     const angle = Math.round(Math.atan2(dy, dx) / step) * step;
     const flat = Math.abs(Math.sin(angle)) < 1e-9;

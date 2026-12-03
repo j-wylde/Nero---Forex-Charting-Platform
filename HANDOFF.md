@@ -2,6 +2,10 @@
 
 Updated 2 December 2026, about 00:50 Africa/Lagos. **Check the code before trusting this file.**
 
+## Drawing modifier keys (3 December, second batch; from the owner's TradingView shortcut screenshots)
+
+Done in `DrawingLayer`: **Shift** while drawing a rectangle makes a square, an ellipse a circle (equal width and height on screen); **Shift + drag a drawing** moves it only across or only up/down (Shift + press on empty chart still measures); **Ctrl/Cmd + drag a drawing** leaves it and drags a copy (the copy is added, as one undo step, only once it has moved; a plain Ctrl+click adds nothing); **Ctrl/Cmd while placing or moving a point** flips the magnet for that point (`anchor`, `this.ctrl`). Browser test: Shift square, Shift+drag keeps prices and moves, Ctrl+drag makes a copy and leaves the original. **Not browser tested:** the Ctrl magnet flip. **Not implemented:** Ctrl+click multi-select (selection is a single id in the whole store: needs a design), Ctrl + eraser partial erase, Ctrl+Alt+H hide all, Gann box (no such tool), Shift constraint while dragging a handle of an existing drawing.
+
 ## Shift while drawing (3 December)
 
 Holding Shift while placing the next point of any multi-click drawing locks it to the nearest multiple of 45° from the previous point (`DrawingLayer.aim`): exactly horizontal (same price), vertical (same time) or diagonal. Browser tested for the trend line (horizontal and diagonal); listed in the shortcuts dialog. **Ctrl is not implemented**: TradingView's help page documents only Shift, and I could not verify what Ctrl does there. Owner: describe what Ctrl does (or send a screenshot) and it can be added. Shift is read on mouse move and click, so pressing it without moving the mouse updates the preview at the next move. Not applied while dragging a handle of an existing drawing.

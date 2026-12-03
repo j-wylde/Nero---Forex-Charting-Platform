@@ -704,6 +704,53 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await clear();
   });
 
+  await step('Shift makes a square, Shift+drag moves along one axis, Ctrl+drag clones', async () => {
+    await clear();
+    const box = await chartBox();
+    const view = async () => {
+      const [from, to, top, bottom] = (await page.locator('[data-view]').first().getAttribute('data-view')).split('|').map(Number);
+      return { top, bottom };
+    };
+    const x1 = box.x + box.width * 0.35, y1 = box.y + box.height * 0.3;
+    await chooseTool(page, 'Shapes', 'Rectangle');
+    await page.mouse.click(x1, y1);
+    await page.keyboard.down('Shift');
+    await page.mouse.move(x1 + 200, y1 + 40, { steps: 5 });
+    await page.mouse.click(x1 + 200, y1 + 40);
+    await page.keyboard.up('Shift');
+    await page.waitForTimeout(300);
+    const { top, bottom } = await view();
+    const perPixel = (top - bottom) / box.height;
+    let rect = await last();
+    const tall = Math.abs(rect.points[0].price - rect.points[1].price) / perPixel;
+    assert.ok(tall > 150, `the rectangle is not a square: ${Math.round(tall)} px tall for a 200 px drag`);
+    // Shift+drag along the dominant axis keeps the prices.
+    const before = rect.points.map((p) => p.price);
+    const firstTime = rect.points[0].time;
+    await page.mouse.move(x1 + 60, y1);
+    await page.keyboard.down('Shift');
+    await page.mouse.down();
+    await page.mouse.move(x1 + 220, y1 + 25, { steps: 6 });
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await page.waitForTimeout(300);
+    rect = await last();
+    assert.deepEqual(rect.points.map((p) => p.price), before, 'Shift+drag changed the prices');
+    assert.ok(rect.points[0].time !== firstTime, 'Shift+drag did not move the rectangle');
+    // Ctrl+drag leaves the rectangle and drags a copy.
+    const moved = rect.points.map((p) => p.time);
+    await page.mouse.move(x1 + 210, y1);
+    await page.keyboard.down('Control');
+    await page.mouse.down();
+    await page.mouse.move(x1 + 210, y1 + 120, { steps: 6 });
+    await page.mouse.up();
+    await page.keyboard.up('Control');
+    await page.waitForTimeout(300);
+    assert.equal((await drawings()).length, 2, 'Ctrl+drag did not make a copy');
+    assert.deepEqual((await drawings())[0].points.map((p) => p.time), moved, 'the original moved');
+    await clear();
+  });
+
   await step('zoom survives choosing a tool, and the axes still zoom while a tool is held', async () => {
     await clear();
     const box = await chartBox();
