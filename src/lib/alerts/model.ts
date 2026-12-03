@@ -37,6 +37,8 @@ export interface AlertNotify {
   browser: boolean;
   sound: boolean;
   webhookUrl: string;
+  /** Where to email a fired alert; empty for none. Absent on alerts saved before email existed. */
+  email?: string;
 }
 
 export interface Alert {
@@ -66,7 +68,7 @@ export interface AlertEvent {
 }
 
 export const MAX_ALERT_LOG = 300;
-export const DEFAULT_NOTIFY: AlertNotify = { popup: true, browser: false, sound: true, webhookUrl: '' };
+export const DEFAULT_NOTIFY: AlertNotify = { popup: true, browser: false, sound: true, webhookUrl: '', email: '' };
 
 /** Price alerts still being watched on a symbol, for drawing them on its charts. */
 export function priceAlertMarks(alerts: Alert[], symbol: string, now: number): Array<{ id: string; price: number }> {

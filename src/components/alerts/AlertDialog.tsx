@@ -103,11 +103,12 @@ export function AlertDialog({ draft }: { draft: Alert }) {
     if ((c.kind === 'price' || c.kind === 'indicator') && !Number.isFinite(c.value)) return setError('Enter a value.');
     if (c.kind === 'percent' && !(c.percent > 0 && c.bars >= 1)) return setError('Enter a percentage above zero and at least 1 bar.');
     if (c.kind === 'script' && !c.title) return setError('Choose a script condition.');
+    if ((alert.notify.email ?? '').trim() && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test((alert.notify.email ?? '').trim())) return setError('Enter a full email address.');
     if (alert.notify.webhookUrl.trim() && !validWebhook(alert.notify.webhookUrl.trim())) return setError('The webhook must be a full https:// address.');
     if (alert.expiresAt !== null && alert.expiresAt <= Date.now()) return setError('The expiry time has already passed.');
     const saved = useWorkspace.getState().saveAlert({
       ...alert,
-      notify: { ...alert.notify, webhookUrl: alert.notify.webhookUrl.trim() },
+      notify: { ...alert.notify, webhookUrl: alert.notify.webhookUrl.trim(), email: (alert.notify.email ?? '').trim() },
       status: 'active', createdAt: Date.now(), lastFiredAt: null, lastFiredBar: null,
     });
     if (!saved) return;
@@ -225,8 +226,12 @@ export function AlertDialog({ draft }: { draft: Alert }) {
             }} />
           </Row>
           <label className="flex flex-col gap-1">
-            <span>Webhook URL <span className="text-[11px] text-mute">Optional, https only. Delivery is not confirmed.</span></span>
+            <span>Webhook URL <span className="text-[11px] text-mute">Optional, https only. Sent by our server; a failure is reported.</span></span>
             <input type="url" className="field" placeholder="https://" value={alert.notify.webhookUrl} onChange={(e) => notify({ webhookUrl: e.target.value })} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span>Email <span className="text-[11px] text-mute">Optional. Needs email set up on the server.</span></span>
+            <input type="email" className="field" placeholder="you@example.com" value={alert.notify.email ?? ''} onChange={(e) => notify({ email: e.target.value })} />
           </label>
           <p className="mt-2 text-[11px] text-mute">
             Alerts are checked by this browser, so keep ChartingPips open in a tab. Watching a market that is not on screen

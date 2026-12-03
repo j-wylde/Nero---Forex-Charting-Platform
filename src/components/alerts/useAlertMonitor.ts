@@ -16,7 +16,7 @@ import { paneDocument, useWorkspace } from '@/store/workspace';
 import { beep } from './notify';
 
 function deliver(alert: Alert, event: AlertEvent) {
-  const { popup, sound, browser, webhookUrl } = alert.notify;
+  const { popup, sound, browser, webhookUrl, email } = alert.notify;
   if (popup) useRuntime.setState((s) => ({ toasts: [event, ...s.toasts].slice(0, 5) }));
   if (sound) beep();
   if (browser && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
@@ -26,14 +26,29 @@ function deliver(alert: Alert, event: AlertEvent) {
       // Some mobile browsers only allow notifications from a service worker.
     }
   }
-  if (webhookUrl && validWebhook(webhookUrl)) {
-    // Sent straight from this browser. The reply cannot be read, so failures are not reported.
-    void fetch(webhookUrl, {
+  const wantsWebhook = Boolean(webhookUrl && validWebhook(webhookUrl));
+  const wantsEmail = Boolean(email?.trim());
+  if (wantsWebhook || wantsEmail) {
+    // Sent by our server, which can read the reply and says so when delivery failed.
+    void fetch('/api/alerts/notify', {
       method: 'POST',
-      mode: 'no-cors',
-      headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify({ symbol: alert.symbol, timeframe: alert.timeframe, message: event.message, price: event.price, time: new Date(event.at).toISOString() }),
-    }).catch(() => undefined);
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        symbol: alert.symbol, timeframe: alert.timeframe, message: event.message, price: event.price,
+        time: new Date(event.at).toISOString(),
+        ...(wantsWebhook ? { webhookUrl } : {}), ...(wantsEmail ? { email: email!.trim() } : {}),
+      }),
+    })
+      .then(async (response) => {
+        const body = (await response.json().catch(() => null)) as { webhook?: { ok: boolean; error?: string }; email?: { ok: boolean; error?: string }; error?: { message: string } } | null;
+        const problems = [
+          !response.ok ? (body?.error?.message ?? 'The alert could not be sent') : '',
+          body?.webhook && !body.webhook.ok ? `Webhook failed: ${body.webhook.error ?? 'unknown error'}` : '',
+          body?.email && !body.email.ok ? `Email failed: ${body.email.error ?? 'unknown error'}` : '',
+        ].filter(Boolean);
+        if (problems.length) useWorkspace.getState().notify(`${tickerOf(alert.symbol)} alert: ${problems.join('. ')}`);
+      })
+      .catch(() => useWorkspace.getState().notify(`${tickerOf(alert.symbol)} alert: the server could not be reached to send it`));
   }
 }
 

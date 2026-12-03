@@ -130,6 +130,7 @@ Any Node host or Vercel works (`npm run build && npm start`).
 - Capital.com is **disabled in production** unless `SITE_ACCESS_PASSWORD` is set, which puts the whole site behind that password (any username).
 - Binance and Deriv need no key and stay on without a password. Set the password anyway unless you have permission to show their data to others.
 - Caches, rate limits, the Capital.com session and the stream counter live in each server instance. Several instances multiply broker usage and sign-ins.
+- **Alert webhooks and email** go out from the server (`POST /api/alerts/notify`). Webhooks need nothing set. Email needs `RESEND_API_KEY` and `ALERT_EMAIL_FROM` (a sender address your Resend account may use; Resend only sends to other people from a domain you have verified). Alerts are still checked by an open browser tab, not by the server. Each connection may send 20 emails per hour.
 - Deriv history and quotes are fetched by the server over a websocket, and live prices go straight from the browser.
 - The Capital.com live stream is relayed as server-sent events. Serverless hosts cut long requests (this route asks for 300 s); the chart reconnects, but a long-running Node server suits it better.
 
