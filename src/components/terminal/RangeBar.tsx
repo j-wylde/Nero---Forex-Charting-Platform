@@ -8,6 +8,7 @@ import { activePane, useRuntime } from '@/store/runtime';
 import { useWorkspace, type ChartSettings } from '@/store/workspace';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuItem, MenuLabel } from '@/components/ui/Menu';
+import { useScrollFade } from '@/components/ui/useScrollFade';
 
 /** "UTC+1" for the zone at this moment, following daylight saving. */
 function offsetLabel(zone: string | undefined, at: number): string {
@@ -88,6 +89,7 @@ function GoToDate() {
 export function RangeBar() {
   const scale = useWorkspace((s) => s.chart.settings.scale);
   const [auto, setAuto] = useState(true);
+  const ranges = useScrollFade<HTMLDivElement>();
   const [watch] = useState(() => () => setAuto(activePane().controller?.autoScale ?? true));
 
   const setScale = (next: ChartSettings['scale']) =>
@@ -101,7 +103,9 @@ export function RangeBar() {
 
   return (
     // Kept outside the canvas so nothing covers prices or the library's attribution mark.
-    <div className="flex h-11 shrink-0 items-center gap-0.5 overflow-x-auto border-t border-line px-2 pointer-coarse:h-12">
+    <div className="flex h-11 shrink-0 items-center gap-0.5 border-t border-line px-2 pointer-coarse:h-12">
+      {/* Ranges and zoom scroll; the clock and scale modes stay in view. */}
+      <div ref={ranges} className="scroll-fade flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
       <div role="group" aria-label="Date range" className="flex shrink-0 items-center">
         {RANGES.map((r) => (
           <IconButton key={r.id} label={`Show ${r.label.toLowerCase()}`} tipSide="top" onClick={() => choose(r.id, r.timeframe)}>{text(r.id)}</IconButton>
@@ -113,7 +117,7 @@ export function RangeBar() {
       <IconButton label="Fit all loaded data" tipSide="top" onClick={() => activePane().controller?.fit()}><Maximize size={18} strokeWidth={1.5} /></IconButton>
       <IconButton label="Zoom out" tipSide="top" onClick={() => activePane().controller?.zoomBy(1.4)}><ZoomOut size={19} strokeWidth={1.5} /></IconButton>
       <IconButton label="Zoom in" tipSide="top" onClick={() => activePane().controller?.zoomBy(0.7)}><ZoomIn size={19} strokeWidth={1.5} /></IconButton>
-      <span className="min-w-2 flex-1" />
+      </div>
       <IconButton label="Keyboard shortcuts (Shift+/)" tipSide="top" className="hidden md:inline-flex" onClick={() => useRuntime.getState().open('shortcuts')}>
         <Keyboard size={20} strokeWidth={1.5} />
       </IconButton>

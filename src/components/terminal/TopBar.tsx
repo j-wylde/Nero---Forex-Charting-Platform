@@ -14,6 +14,7 @@ import { useRuntime } from '@/store/runtime';
 import { useWorkspace } from '@/store/workspace';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuItem, MenuLabel } from '@/components/ui/Menu';
+import { useScrollFade } from '@/components/ui/useScrollFade';
 import { AccountMenu } from './AccountMenu';
 import { openBottomTab } from './BottomPanel';
 import { ExportMenu } from './ExportMenu';
@@ -37,7 +38,7 @@ function Timeframes() {
 
   return (
     <div className="flex shrink-0 items-center">
-      <div className="hidden items-center md:flex">
+      <div className="hidden items-center min-[1120px]:flex">
         {sorted.map((tf) => (
           <IconButton key={tf} label={`Timeframe ${timeframeLabel(tf)}`} active={tf === current} onClick={() => setTimeframe(tf)}>
             {timeframeLabel(tf)}
@@ -47,7 +48,7 @@ function Timeframes() {
       <Menu width={250}
         trigger={(open, toggle) => (
           <IconButton label="All timeframes" active={open} onClick={toggle}>
-            <span className="md:hidden">{timeframeLabel(current)}</span><ChevronDown size={17} strokeWidth={1.5} />
+            <span className="min-[1120px]:hidden">{timeframeLabel(current)}</span><ChevronDown size={17} strokeWidth={1.5} />
           </IconButton>
         )}>
         {(close) => (
@@ -98,10 +99,11 @@ export function TopBar() {
   const { setChartType, undo, redo, setTheme, setPanels } = useWorkspace.getState();
   const open = useRuntime.getState().open;
   const replaying = useReplay((s) => s.status !== 'off');
+  const bar = useScrollFade<HTMLElement>();
 
   return (
     // The descendant rules give every button here the same, roomier size; menus open outside it.
-    <header className="flex h-[52px] shrink-0 items-center gap-0.5 overflow-x-auto bg-panel px-2 text-sm [&_button]:!h-9 [&_button]:!min-w-9 [&_button]:!rounded-md">
+    <header ref={bar} className="scroll-fade flex h-[52px] shrink-0 items-center gap-0.5 overflow-x-auto bg-panel px-2 text-sm max-lg:[--fade-pin:44px] [@media(max-height:500px)]:h-11 [&_button]:!h-9 [&_button]:!min-w-9 [&_button]:!rounded-md">
       <span className="mr-1.5 flex shrink-0 items-center gap-2 text-[15px] font-semibold">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icon.svg" alt="" width={28} height={28} />
@@ -123,14 +125,14 @@ export function TopBar() {
         ))}
       </Menu>
       <IconButton label="Indicators" onClick={() => open('indicators')}>
-        <SquareFunction {...ICON} /><span className="hidden lg:inline">Indicators</span>
+        <SquareFunction {...ICON} /><span className="hidden xl:inline">Indicators</span>
       </IconButton>
       <IconButton label="Create alert" onClick={() => useRuntime.setState({ alertDraft: draftAlert() })}>
-        <AlarmClockPlus {...ICON} /><span className="hidden lg:inline">Alert</span>
+        <AlarmClockPlus {...ICON} /><span className="hidden xl:inline">Alert</span>
       </IconButton>
       <IconButton label="Bar replay" active={replaying}
         onClick={() => (replaying ? useReplay.getState().exit() : useReplay.getState().pick())}>
-        <Rewind {...ICON} /><span className="hidden lg:inline">Replay</span>
+        <Rewind {...ICON} /><span className="hidden xl:inline">Replay</span>
       </IconButton>
       <IconButton label="Market screener" onClick={() => open('screener')}>
         <Radar {...ICON} /><span className="hidden 2xl:inline">Screener</span>
@@ -153,7 +155,7 @@ export function TopBar() {
         {theme === 'dark' ? <Sun {...ICON} /> : <Moon {...ICON} />}
       </IconButton>
       <IconButton label="Bottom panel" active={panels.bottomOpen} onClick={() => setPanels({ bottomOpen: !panels.bottomOpen })}><PanelBottom {...ICON} /></IconButton>
-      <span className="sticky right-0 z-10 flex shrink-0 rounded bg-panel md:static">
+      <span className="sticky right-0 z-10 flex shrink-0 rounded bg-panel lg:static">
         <IconButton label="Side panel" active={side.open} onClick={() => (side.open ? side.close() : side.show())}><PanelRight {...ICON} /></IconButton>
       </span>
       <IconButton label="Fullscreen" onClick={() => {

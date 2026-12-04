@@ -120,7 +120,7 @@ export function SymbolSearch() {
           ))}
         </div>
       </div>
-      <ul className="h-[50dvh]" aria-label="Markets">
+      <ul className="h-[50dvh] overflow-y-auto" aria-label="Markets">
         {results.map((s, i) => (
           <li key={s.id} id={`result-${i}`}>
             <button type="button" onClick={() => choose(s)} data-symbol={s.id}

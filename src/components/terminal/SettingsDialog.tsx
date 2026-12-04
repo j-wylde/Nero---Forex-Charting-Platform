@@ -55,7 +55,7 @@ export function SettingsDialog() {
         ))}
       </div>
 
-      <div className="flex min-h-72 flex-col gap-1 p-4">
+      <div key={tab} className="anim-fade flex min-h-72 flex-col gap-1 p-4">
         {tab === 'symbol' && (
           <>
             <h3 className="text-[11px] font-medium text-mute uppercase">Candles and bars</h3>

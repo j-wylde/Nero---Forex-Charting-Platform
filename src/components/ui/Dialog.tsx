@@ -40,7 +40,7 @@ export function Dialog({ title, onClose, children, width = 'max-w-lg' }: Props) 
       onPointerDown={(e) => e.target === ref.current && onClose()}
       style={drag.style}
       data-moved={drag.style ? '' : undefined}
-      className={`m-auto max-h-[85dvh] w-[calc(100%-1.5rem)] ${width} overflow-hidden rounded-lg border border-line bg-raised p-0 text-ink shadow-2xl shadow-black/40`}
+      className={`sheet m-auto max-h-[85dvh] w-[calc(100%-1.5rem)] ${width} overflow-hidden rounded-lg border border-line bg-raised p-0 text-ink shadow-2xl shadow-black/40`}
     >
       <div className="flex max-h-[85dvh] flex-col">
         <header {...drag.handle}

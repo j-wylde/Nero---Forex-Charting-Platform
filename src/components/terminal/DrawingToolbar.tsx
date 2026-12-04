@@ -9,6 +9,7 @@ import {
 import { useRuntime } from '@/store/runtime';
 import { useWorkspace } from '@/store/workspace';
 import { CURSOR_ICONS, TOOL_ICONS } from '@/components/icons/ToolIcons';
+import { useScrollFade } from '@/components/ui/useScrollFade';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuLabel } from '@/components/ui/Menu';
 
@@ -233,8 +234,10 @@ export function DrawingToolbar() {
   const { setTool, setCursor, toggleMagnet, select, setFavoriteBar, notify } = useWorkspace.getState();
   const CursorIcon = CURSOR_ICONS[cursor];
 
+  const bar = useScrollFade<HTMLElement>();
+
   return (
-    <nav aria-label="Drawing tools" className="flex shrink-0 items-center gap-0.5 overflow-auto bg-panel p-1 [scrollbar-width:none] md:w-[52px] md:flex-col md:py-1.5">
+    <nav ref={bar} aria-label="Drawing tools" className="scroll-fade flex shrink-0 items-center gap-0.5 overflow-auto bg-panel p-1 md:![mask-image:none] md:w-[52px] md:flex-col md:py-1.5">
       <Menu placement="right" width={250}
         trigger={(open, toggle) => (
           <IconButton label="Cursor" active={open || (!tool && !zooming)} tipSide="right" className={BUTTON}

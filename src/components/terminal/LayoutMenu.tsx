@@ -59,7 +59,7 @@ export function LayoutMenu() {
       trigger={(open, toggle) => (
         <IconButton label="Saved layouts" active={open} onClick={toggle}>
           <LayoutTemplate size={22} strokeWidth={1.5} />
-          <span className="hidden max-w-32 truncate lg:inline">{active?.name ?? 'Layouts'}{dirty ? ' •' : ''}</span>
+          <span className="hidden max-w-32 truncate xl:inline">{active?.name ?? 'Layouts'}{dirty ? ' •' : ''}</span>
           <ChevronDown size={17} strokeWidth={1.5} />
         </IconButton>
       )}>

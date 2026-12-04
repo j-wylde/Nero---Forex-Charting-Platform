@@ -34,7 +34,7 @@ const BATCH = 40;
 const COLUMN_WIDTH: Record<WatchColumn, [number, number]> = {
   price: [4.1, 5], change: [3.7, 4.5], changePercent: [3.3, 3.9], bid: [4.1, 5], ask: [4.1, 5],
 };
-const SYMBOL_WIDTH = 5.5;
+const SYMBOL_WIDTH = 6.5;
 const ALL_COLUMNS = Object.keys(WATCH_COLUMNS) as WatchColumn[];
 
 /** Quotes are requested in batches that fit one API call each. */

@@ -53,7 +53,7 @@ export function BottomPanel() {
         </div>
         <IconButton label="Close bottom panel" onClick={() => setPanels({ bottomOpen: false })}><X size={19} /></IconButton>
       </header>
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div key={tab.id} className="anim-fade min-h-0 flex-1 overflow-auto">
         <Suspense fallback={<p className="p-3 text-mute">Loading…</p>}>{tab.content()}</Suspense>
       </div>
     </section>

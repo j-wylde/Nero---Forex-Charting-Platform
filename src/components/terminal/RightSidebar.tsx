@@ -55,15 +55,19 @@ export function RightSidebar() {
                 </IconButton>
               ))}
             </span>
-            <h2 className="min-w-0 flex-1 truncate px-2 font-semibold">{title}</h2>
-            <IconButton label="Close panel" onClick={close}><X size={19} /></IconButton>
+            {/* The lit icon names the view on a phone, where there is no room for the title. */}
+            <h2 className="min-w-0 flex-1 truncate px-2 font-semibold max-md:sr-only">{title}</h2>
+            <IconButton label="Close panel" onClick={close} className="ml-auto"><X size={19} /></IconButton>
           </header>
-          {rightTab === 'watchlist' && <Watchlist />}
-          {rightTab === 'details' && <SymbolDetails />}
-          {rightTab === 'objects' && <ObjectsPanel />}
-          {rightTab === 'calendar' && <CalendarPanel />}
-          {rightTab === 'news' && <NewsPanel />}
-          {rightTab === 'alerts' && <div className="min-h-0 flex-1 overflow-y-auto"><AlertsPanel stacked /></div>}
+          {/* Keyed so each view fades in as the rail switches to it. */}
+          <div key={rightTab} className="anim-fade flex min-h-0 flex-1 flex-col">
+            {rightTab === 'watchlist' && <Watchlist />}
+            {rightTab === 'details' && <SymbolDetails />}
+            {rightTab === 'objects' && <ObjectsPanel />}
+            {rightTab === 'calendar' && <CalendarPanel />}
+            {rightTab === 'news' && <NewsPanel />}
+            {rightTab === 'alerts' && <div className="min-h-0 flex-1 overflow-y-auto"><AlertsPanel stacked /></div>}
+          </div>
         </aside>
       )}
       <nav aria-label="Side panels" className="hidden w-[52px] shrink-0 flex-col items-center gap-1.5 bg-panel py-2 md:flex">
