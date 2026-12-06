@@ -21,10 +21,29 @@ async function read<T>(response: Response): Promise<T> {
   return body as T;
 }
 
+/** Longest a history request may take before the chart reports it and retries. */
+export const CANDLE_TIMEOUT_MS = 25_000;
+
 export async function fetchCandles(query: CandleQuery): Promise<CandleResponse> {
   const params = new URLSearchParams({ symbol: query.symbol, tf: query.timeframe, limit: String(query.limit) });
   if (query.before) params.set('before', String(query.before));
-  return read(await fetch(`/api/market/candles?${params}`, { signal: query.signal }));
+  // Without a limit a stalled request (a server waking up, a weak mobile link)
+  // would leave the chart on "Connecting" with nothing said and nothing retried.
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, CANDLE_TIMEOUT_MS);
+  const forward = () => controller.abort();
+  if (query.signal?.aborted) controller.abort();
+  else query.signal?.addEventListener('abort', forward, { once: true });
+  try {
+    return await read<CandleResponse>(await fetch(`/api/market/candles?${params}`, { signal: controller.signal }));
+  } catch (error) {
+    if (timedOut) throw new MarketError('upstream', 'The server did not answer in time. Trying again.');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    query.signal?.removeEventListener('abort', forward);
+  }
 }
 
 export async function fetchQuotes(symbols: string[]): Promise<Quote[]> {
