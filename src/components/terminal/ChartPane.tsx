@@ -100,7 +100,11 @@ export function ChartPane({ index }: { index: number }) {
   useEffect(() => {
     const instance = new ChartController(host.current!, initial.current, {
       onLegend: (legend) => useRuntime.getState().setPane(index, { legend }),
-      onNeedHistory: () => void feed.current?.loadOlder(),
+      // Live charts page through their feed; during replay the session does.
+      onNeedHistory: () => {
+        void feed.current?.loadOlder();
+        void useRuntime.getState().panes[index]?.replay?.loadOlder();
+      },
       onDrawings: (list) => useWorkspace.getState().commitDrawings(list, current.current.symbol),
       onSelect: (id) => useWorkspace.getState().select(id),
       onSelectMany: (ids) => useWorkspace.getState().selectMany(ids),
@@ -216,6 +220,7 @@ export function ChartPane({ index }: { index: number }) {
           show.onReset(candles);
           useReplay.getState().settle(symbol, candles);
         },
+        onMerge: (candles) => show.onMerge(candles),
         onUpdate: (candle, candles) => {
           show.onUpdate(candle, candles);
           useReplay.getState().settle(symbol, [candle]);

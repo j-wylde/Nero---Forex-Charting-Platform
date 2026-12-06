@@ -158,6 +158,7 @@ describe('bar replay', () => {
     const clock = () => all.at(-1)!.time + 7200;
     const session = new ReplaySession('BTCUSD', '1h', {
       onReset: (c) => shown.push([...c]),
+      onMerge: (c) => shown.push([...c]),
       onUpdate: (_c, list) => shown.push([...list]),
       onInfo: () => undefined,
     }, source, clock);
@@ -174,6 +175,38 @@ describe('bar replay', () => {
     session.seek(session.previousTime()!);
     expect(session.last!.time).toBe(all[848].time);
     expect(closedCount(all, hour, now)).toBeGreaterThan(0);
+  });
+
+  it('loads older history when the chart is scrolled back, still without the future', async () => {
+    let view: Candle[] = [];
+    let merges = 0;
+    const session = new ReplaySession('BTCUSD', '1h', {
+      onReset: (c) => { view = [...c]; },
+      onMerge: (c) => { view = [...c]; merges += 1; },
+      onUpdate: (_c, list) => { view = [...list]; },
+      onInfo: () => undefined,
+    }, source, () => all.at(-1)!.time + 7200);
+    const now = all[900].time + 1800; // bar 900 is still forming
+    await session.load(now);
+    const loaded = view.length;
+    expect(view.at(-1)!.time).toBe(all[899].time);
+    expect(view[0].time).toBeGreaterThan(all[0].time);
+
+    await session.loadOlder();
+    expect(merges).toBe(1);
+    expect(view.length).toBeGreaterThan(loaded);
+    expect(view.at(-1)!.time).toBe(all[899].time);
+    expect(view.every((c, i) => i === 0 || c.time > view[i - 1].time)).toBe(true);
+    // The next step forward still reveals exactly the following bar.
+    session.seek((await session.nextTime())!);
+    expect(session.last!.time).toBe(all[900].time);
+
+    // Scrolling back until the start of history stops asking.
+    for (let i = 0; i < 10; i += 1) await session.loadOlder();
+    expect(view[0].time).toBe(all[0].time);
+    const calls = source.mock.calls.length;
+    await session.loadOlder();
+    expect(source.mock.calls.length).toBe(calls);
   });
 
   it('fills practice trades pessimistically', () => {

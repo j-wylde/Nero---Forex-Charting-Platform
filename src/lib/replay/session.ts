@@ -11,6 +11,8 @@ const AHEAD = 50;
 
 export interface ReplayListener {
   onReset(candles: Candle[]): void;
+  /** Older bars were added before the first visible one; the view stays where it is. */
+  onMerge(candles: Candle[]): void;
   /** Exactly one new bar was revealed. */
   onUpdate(candle: Candle, candles: Candle[]): void;
   onInfo(info: FeedInfo): void;
@@ -42,6 +44,10 @@ export class ReplaySession {
   private aggregatedFrom: string | null = null;
   private caughtUp = false;
   private loadingAhead: Promise<void> | null = null;
+  private hasOlder = false;
+  private loadingOlder = false;
+  /** Earliest clock time (seconds) at which a failed older page may be asked for again. */
+  private olderRetryAt = 0;
   private disposed = false;
   readonly tf: Timeframe;
 
@@ -94,6 +100,7 @@ export class ReplaySession {
       }
       if (this.disposed) return;
       this.all = candles;
+      this.hasOlder = more;
       await this.extend();
       if (this.disposed) return;
       this.shown = -1;
@@ -113,6 +120,39 @@ export class ReplaySession {
         status: 'unavailable',
         message: error instanceof MarketError ? error.message : 'Could not load replay data',
       });
+    }
+  }
+
+  /**
+   * Loads one more page of history before the oldest bar, when the chart is
+   * scrolled back to its left edge. Older bars are always in the past of the
+   * replay time, so they can be shown at once.
+   */
+  async loadOlder(): Promise<void> {
+    if (this.disposed || this.shown < 0 || !this.hasOlder || this.loadingOlder || !this.all.length) return;
+    if (this.clock() < this.olderRetryAt) return;
+    if (this.all.length >= MAX_BARS) {
+      this.hasOlder = false;
+      return;
+    }
+    this.loadingOlder = true;
+    try {
+      const first = this.all[0].time;
+      const page = await this.page(first);
+      if (this.disposed) return;
+      const older = page.candles.filter((c) => c.time < first);
+      if (older.length) {
+        this.all = older.concat(this.all);
+        // The bars already shown keep their place after the new ones.
+        this.shown += older.length;
+        this.listener.onMerge(this.visible);
+      }
+      this.hasOlder = page.hasMore && older.length > 0;
+    } catch {
+      // Rate limits and outages: try again on a later scroll, not in a tight loop.
+      this.olderRetryAt = this.clock() + 5;
+    } finally {
+      this.loadingOlder = false;
     }
   }
 
