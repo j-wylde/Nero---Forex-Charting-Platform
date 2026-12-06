@@ -7,7 +7,7 @@ import { ChartController, type ChartConfig } from '@/chart/ChartController';
 import { ChartFeed } from '@/lib/feed/ChartFeed';
 import { pipSize } from '@/lib/market/pips';
 import { rangeStart } from '@/lib/market/ranges';
-import { nextBarTime, requireTimeframe, timeframeLabel } from '@/lib/market/timeframes';
+import { nextBarTime, requireTimeframe, timeframeLabel, timeframeSeconds } from '@/lib/market/timeframes';
 import type { Candle } from '@/lib/market/types';
 import { ReplaySession } from '@/lib/replay/session';
 import { ChartScripts } from '@/lib/script/chartRunner';
@@ -218,12 +218,12 @@ export function ChartPane({ index }: { index: number }) {
       const session = new ReplaySession(symbol, timeframe, {
         onReset: (candles) => {
           show.onReset(candles);
-          useReplay.getState().settle(symbol, candles);
+          useReplay.getState().settle(symbol, candles, timeframeSeconds(requireTimeframe(timeframe)));
         },
         onMerge: (candles) => show.onMerge(candles),
         onUpdate: (candle, candles) => {
           show.onUpdate(candle, candles);
-          useReplay.getState().settle(symbol, [candle]);
+          useReplay.getState().settle(symbol, [candle], timeframeSeconds(requireTimeframe(timeframe)));
         },
         onInfo: (info) => setPane(index, { feed: info }),
       });

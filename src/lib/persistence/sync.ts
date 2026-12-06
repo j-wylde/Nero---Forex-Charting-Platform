@@ -46,14 +46,14 @@ const preferencesOf = (s: PersistedState): RemotePreferences => ({
   favorites: s.favorites, magnet: s.magnet, favoriteTools: s.favoriteTools, favoriteBar: s.favoriteBar,
   cursor: s.cursor, toolStyles: s.toolStyles, stayInDrawing: s.stayInDrawing, lockDrawings: s.lockDrawings,
   animations: s.animations, drawingTemplates: s.drawingTemplates, activeLayoutId: s.activeLayoutId, activeWatchlist: s.activeWatchlist,
-  watchColumns: s.watchColumns, collapsedSections: s.collapsedSections, panels: s.panels, watchlistOrder: s.watchlists.map((w) => w.name),
+  watchColumns: s.watchColumns, collapsedSections: s.collapsedSections, panels: s.panels, practice: s.practice, watchlistOrder: s.watchlists.map((w) => w.name),
 });
 
 const PREFERENCE_KEYS = [
   'chart', 'multi', 'theme', 'chartTheme', 'removeLocked', 'favorites', 'magnet', 'favoriteTools', 'favoriteBar', 'cursor', 'toolStyles',
   'stayInDrawing', 'lockDrawings', 'animations', 'drawingTemplates',
   'activeLayoutId', 'activeWatchlist',
-  'watchColumns', 'collapsedSections', 'panels',
+  'watchColumns', 'collapsedSections', 'panels', 'practice',
 ] as const;
 
 /** Preferences hold the order of the watchlists, not their contents. */

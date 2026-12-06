@@ -16,6 +16,8 @@ export interface JournalEntry {
   setup: string;
   notes: string;
   source: 'manual' | 'replay';
+  /** Practice account the trade belongs to; resetting the account starts a new one. */
+  epoch?: number;
 }
 
 export const isClosed = (e: JournalEntry): e is JournalEntry & { exit: number } => e.exit !== null;
@@ -86,6 +88,7 @@ export function isJournalEntry(value: unknown): value is JournalEntry {
     e && typeof e.id === 'string' && findSymbol(e.symbol) && (e.side === 'long' || e.side === 'short') &&
       Number.isFinite(e.openedAt) && Number.isFinite(e.entry) && Number.isFinite(e.size) &&
       [e.closedAt, e.stop, e.target, e.exit].every(nullableNumber) &&
+      (e.epoch === undefined || Number.isFinite(e.epoch)) &&
       typeof e.setup === 'string' && typeof e.notes === 'string',
   );
 }

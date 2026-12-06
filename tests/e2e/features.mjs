@@ -312,6 +312,21 @@ export async function newFeatures({ open, step: run, shot, stored, expectStatus,
     await shot(page, '20a-replay-watchlist');
     await page.getByRole('navigation', { name: 'Side panels' }).getByRole('button', { name: 'Watchlist' }).click();
     assert.equal(await panel.count(), 0);
+    // An order placed from a position tool: levels come from the drawing, and it can be cancelled.
+    const bar = page.getByRole('toolbar', { name: 'Bar replay' });
+    await chooseTool(page, 'Positions', 'Long position');
+    await clickChart(page, 0.45, 0.35);
+    await clickChart(page, 0.55, 0.45);
+    const place = bar.getByRole('button', { name: /^Place buy (limit|stop) @|^Buy at market @/ });
+    await place.waitFor();
+    const pending = (await place.textContent()).startsWith('Place');
+    if (pending) {
+      await place.click();
+      const cancel = bar.getByRole('button', { name: /^Cancel buy (limit|stop) order at / });
+      await cancel.waitFor();
+      await cancel.click();
+      assert.equal(await cancel.count(), 0);
+    }
     const cutoff = Date.parse(`${local}:00+01:00`) / 1000;
     const newest = () => page.evaluate(() => document.querySelector('[data-testid=replay-time]').textContent);
     const first = await newest();
@@ -325,6 +340,12 @@ export async function newFeatures({ open, step: run, shot, stored, expectStatus,
     await page.waitForTimeout(1500);
     await page.getByRole('button', { name: 'Pause (Shift+↓)' }).click();
     await shot(page, '20-replay');
+    await page.getByRole('button', { name: 'Close trade' }).click();
+    // Going back before the exit undoes it: the trade is open again and the balance is the starting one.
+    const balance = () => page.getByTestId('replay-balance').textContent();
+    await page.getByRole('button', { name: 'Step back' }).click();
+    await page.getByRole('button', { name: 'Close trade' }).waitFor();
+    assert.match(await balance(), /^10,?000\.00$/);
     await page.getByRole('button', { name: 'Close trade' }).click();
     await page.getByRole('button', { name: 'Exit replay' }).click();
     await expectStatus(page, /Live · Binance/);

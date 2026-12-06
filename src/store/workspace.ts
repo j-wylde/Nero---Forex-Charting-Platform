@@ -103,6 +103,14 @@ export const WATCH_COLUMNS: Record<WatchColumn, string> = {
   price: 'Last', change: 'Chg', changePercent: 'Chg%', bid: 'Bid', ask: 'Ask',
 };
 
+export interface PracticeAccount {
+  capital: number;
+  epoch: number;
+}
+
+export const DEFAULT_CAPITAL = 10_000;
+const MAX_CAPITAL = 1_000_000_000;
+
 export interface Preferences {
   chart: ChartDocument;
   multi: MultiState;
@@ -136,6 +144,8 @@ export interface Preferences {
   /** Folded watchlist sections, as `list\nheading` keys. */
   collapsedSections: string[];
   panels: PanelState;
+  /** Practice account used while replaying: starting capital, and a counter that a reset advances. */
+  practice: PracticeAccount;
 }
 
 export interface PersistedState extends Preferences {
@@ -263,6 +273,8 @@ export interface WorkspaceState extends PersistedState {
   logAlert(event: AlertEvent): void;
   clearAlertLog(): void;
 
+  /** Starts a fresh practice account with this capital; earlier practice trades stay in the journal. */
+  resetPractice(capital: number): void;
   saveJournal(entry: JournalEntry): void;
   removeJournal(id: string): void;
 
@@ -287,6 +299,15 @@ const defaultChart = (): ChartDocument => ({
   symbol: 'BINANCE:BTCUSD', timeframe: '1h', chartType: 'candles', indicators: [], scripts: [], settings: { ...DEFAULT_SETTINGS },
 });
 
+export function sanitizePractice(value: unknown): PracticeAccount {
+  const v = (value ?? {}) as Partial<PracticeAccount>;
+  const capital = typeof v.capital === 'number' && Number.isFinite(v.capital) && v.capital > 0
+    ? Math.min(MAX_CAPITAL, Math.round(v.capital * 100) / 100)
+    : DEFAULT_CAPITAL;
+  const epoch = typeof v.epoch === 'number' && Number.isInteger(v.epoch) && v.epoch >= 0 ? v.epoch : 0;
+  return { capital, epoch };
+}
+
 export function defaultPersisted(): PersistedState {
   const chart = defaultChart();
   return {
@@ -309,6 +330,7 @@ export function defaultPersisted(): PersistedState {
     activeWatchlist: MAIN_LIST,
     watchColumns: ['price', 'change', 'changePercent'],
     collapsedSections: [],
+    practice: { capital: DEFAULT_CAPITAL, epoch: 0 },
     panels: { rightOpen: true, rightTab: 'watchlist', rightWidth: 320, bottomOpen: false, bottomTab: 'data', bottomHeight: 200, detailsHeight: DETAILS_HEIGHT.initial },
     drawings: {},
     watchlists: [{ name: MAIN_LIST, symbols: [
@@ -477,6 +499,7 @@ export function sanitizePersisted(input: LegacyState | undefined): PersistedStat
     collapsedSections: [...new Set(list<unknown>(s.collapsedSections))].filter((key): key is string =>
       watchlists.some((w) => w.symbols.some((e) => isSection(e) && collapseKey(w.name, e) === key))),
     panels,
+    practice: sanitizePractice(s.practice),
     drawings: sanitizeDrawings(s.drawings),
     watchlists,
     layouts: list<Layout>(s.layouts)
@@ -498,7 +521,7 @@ const HISTORY = 100;
 
 export const PERSISTED_KEYS = [
   'chart', 'multi', 'theme', 'chartTheme', 'removeLocked', 'favorites', 'magnet', 'favoriteTools', 'favoriteBar', 'cursor',
-  'stayInDrawing', 'lockDrawings', 'animations', 'drawingTemplates', 'toolStyles', 'activeLayoutId', 'activeWatchlist', 'watchColumns', 'collapsedSections', 'panels', 'drawings', 'watchlists', 'layouts', 'alerts', 'alertLog', 'journal', 'scripts', 'ownerId',
+  'stayInDrawing', 'lockDrawings', 'animations', 'drawingTemplates', 'toolStyles', 'activeLayoutId', 'activeWatchlist', 'watchColumns', 'collapsedSections', 'panels', 'practice', 'drawings', 'watchlists', 'layouts', 'alerts', 'alertLog', 'journal', 'scripts', 'ownerId',
 ] as const satisfies ReadonlyArray<keyof PersistedState>;
 
 export function pickPersisted(s: PersistedState): PersistedState {
@@ -994,6 +1017,8 @@ export const useWorkspace = create<WorkspaceState>()(
         logAlert: (event) => set((s) => ({ alertLog: [event, ...s.alertLog].slice(0, MAX_ALERT_LOG) })),
         clearAlertLog: () => set({ alertLog: [] }),
 
+        resetPractice: (capital) =>
+          set((s) => ({ practice: { capital: sanitizePractice({ capital }).capital, epoch: s.practice.epoch + 1 } })),
         saveJournal: (entry) =>
           set((s) => ({
             journal: s.journal.some((e) => e.id === entry.id)

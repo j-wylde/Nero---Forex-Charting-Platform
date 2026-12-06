@@ -3,7 +3,11 @@
 import { create } from 'zustand';
 import type { JournalEntry } from '@/lib/journal';
 import type { Candle } from '@/lib/market/types';
-import { checkExit, validBracket, type Side } from '@/lib/trading/paper';
+import { validBracket, type Side } from '@/lib/trading/paper';
+import {
+  isOpen, MAX_ORDERS, openProfit, orderKind, practiceProfit, rewindLedger, settleLedger, toEntry,
+  type Ledger, type PracticeOrder, type PracticeTrade,
+} from '@/lib/trading/practice';
 import { uid } from '@/lib/uid';
 import { useWorkspace } from './workspace';
 
@@ -12,27 +16,40 @@ export interface OrderInput {
   size: number;
   stop: number | null;
   target: number | null;
+  /** Entry level. Omitted for an order at the market price. */
+  price?: number;
+  /** Position-tool drawing the levels came from. */
+  drawing?: string;
 }
 
-interface ReplayState {
+interface ReplayState extends Ledger {
   status: 'off' | 'picking' | 'on';
   /** Replay time in UTC seconds: bars closed by then are visible. */
   now: number;
   playing: boolean;
   /** Milliseconds between bars while playing. */
   speed: number;
-  /** The simulated open trade, always on one market. */
+  /** The simulated open trade, always on one market. Derived from `trades`. */
   position: JournalEntry | null;
-  /** Trades closed in this session; also saved to the journal. */
+  /** Trades closed in this session. Derived from `trades`; also saved to the journal. */
   closed: JournalEntry[];
 
   pick(): void;
   start(now: number): void;
   exit(): void;
-  open(order: OrderInput, symbol: string, bar: Candle): boolean;
+  /**
+   * Opens a trade at the last close, or places a pending order when `order.price`
+   * is away from it. Returns a reason when it is refused.
+   */
+  open(order: OrderInput, symbol: string, bar: Candle): string | null;
   close(price: number): void;
-  /** Applies newly revealed bars of the traded market to the open position. */
-  settle(symbol: string, bars: Candle[]): void;
+  cancelOrder(id: string): void;
+  /** Applies newly revealed bars of the traded market to trades and pending orders. */
+  settle(symbol: string, bars: Candle[], tfSeconds: number): void;
+  /** Moves replay back in time, undoing everything that happened after `to`. */
+  rewind(to: number): void;
+  /** Starts a new practice account; an open trade and pending orders are dropped. */
+  resetAccount(capital: number): void;
 }
 
 export const REPLAY_SPEEDS = [
@@ -43,13 +60,30 @@ export const REPLAY_SPEEDS = [
   { ms: 80, label: '12 bars/s' },
 ];
 
+const derive = (trades: PracticeTrade[]) => ({
+  trades,
+  position: trades.find(isOpen) ?? null,
+  closed: trades.filter((t) => !isOpen(t)),
+});
+
+/** Realised balance of the current practice account. */
+export function accountBalance(): number {
+  const { journal, practice } = useWorkspace.getState();
+  return practice.capital + practiceProfit(journal, practice.epoch);
+}
+
+/** Balance plus the open trade at `price`. */
+export function accountEquity(price: number | null): number {
+  const { position } = useReplay.getState();
+  return accountBalance() + (position && price !== null ? openProfit(position, price) : 0);
+}
+
 export const useReplay = create<ReplayState>()((set, get) => {
-  const finish = (price: number, at: number) => {
-    const { position } = get();
-    if (!position) return;
-    const entry: JournalEntry = { ...position, exit: price, closedAt: at };
-    set((s) => ({ position: null, closed: [entry, ...s.closed] }));
-    useWorkspace.getState().saveJournal(entry);
+  /** Journal entries follow closed trades; an open practice trade lives only in the session. */
+  const journal = (closed: PracticeTrade[], gone: PracticeTrade[]) => {
+    const workspace = useWorkspace.getState();
+    gone.forEach((t) => workspace.removeJournal(t.id));
+    closed.forEach((t) => workspace.saveJournal(toEntry(t)));
   };
 
   return {
@@ -57,33 +91,73 @@ export const useReplay = create<ReplayState>()((set, get) => {
     now: 0,
     playing: false,
     speed: 400,
+    trades: [],
+    orders: [],
     position: null,
     closed: [],
 
     pick: () => set({ status: 'picking', playing: false }),
-    start: (now) => set({ status: 'on', now, playing: false, position: null }),
+    start: (now) => {
+      // Choosing an earlier start is travelling back in time like any rewind.
+      const back = rewindLedger(get(), now);
+      set({ status: 'on', now, playing: false, orders: back.orders, ...derive(back.trades) });
+      journal([], [...back.dropped, ...back.reopened]);
+    },
     // An unfinished practice trade is discarded, never filled at a price the user did not see.
-    exit: () => set({ status: 'off', playing: false, position: null, closed: [] }),
+    exit: () => set({ status: 'off', playing: false, orders: [], ...derive([]) }),
 
     open: (order, symbol, bar) => {
-      if (get().position || !(order.size > 0) || !validBracket(order, bar.close)) return false;
-      set({
-        position: {
+      const { now, trades, orders } = get();
+      if (!(order.size > 0) || !Number.isFinite(order.size)) return 'Enter a size above zero.';
+      if (trades.some(isOpen)) return 'Close the open trade first.';
+      const { practice } = useWorkspace.getState();
+      if (accountEquity(bar.close) <= 0) return 'The practice account has no equity left. Reset it to continue.';
+      const entry = order.price ?? bar.close;
+      if (!validBracket(order, entry)) return 'Stop and target must be on the correct sides of the entry price.';
+      const kind = orderKind(order.side, entry, bar.close);
+      if (kind === 'market') {
+        const trade: PracticeTrade = {
           id: uid(), symbol, side: order.side, size: order.size, stop: order.stop, target: order.target,
-          openedAt: get().now, closedAt: null, entry: bar.close, exit: null,
-          setup: 'Replay practice', notes: '', source: 'replay',
-        },
-      });
-      return true;
-    },
-    close: (price) => finish(price, get().now),
-    settle: (symbol, bars) => {
-      for (const bar of bars) {
-        const { position } = get();
-        if (!position || position.symbol !== symbol || bar.time < position.openedAt) continue;
-        const fill = checkExit(position, bar);
-        if (fill) finish(fill.price, bar.time);
+          openedAt: now, closedAt: null, entry: bar.close, exit: null,
+          setup: 'Replay practice', notes: '', source: 'replay', epoch: practice.epoch,
+          openedSeen: now, closedSeen: null, armedFrom: now,
+        };
+        set({ ...derive([trade, ...trades]) });
+        return null;
       }
+      if (orders.length >= MAX_ORDERS) return `At most ${MAX_ORDERS} pending orders.`;
+      const pending: PracticeOrder = {
+        id: uid(), symbol, side: order.side, size: order.size, kind, price: entry,
+        stop: order.stop, target: order.target, placedAt: now, drawing: order.drawing,
+      };
+      set({ orders: [...orders, pending] });
+      return null;
+    },
+    close: (price) => {
+      const { trades, now } = get();
+      const open = trades.find(isOpen);
+      if (!open) return;
+      const done: PracticeTrade = { ...open, exit: price, closedAt: now, closedSeen: now };
+      set(derive(trades.map((t) => (t.id === done.id ? done : t))));
+      journal([done], []);
+    },
+    cancelOrder: (id) => set((s) => ({ orders: s.orders.filter((o) => o.id !== id) })),
+    settle: (symbol, bars, tfSeconds) => {
+      const { epoch } = useWorkspace.getState().practice;
+      const result = settleLedger(get(), symbol, bars, tfSeconds, epoch);
+      if (!result.opened.length && !result.closed.length) return;
+      set({ orders: result.orders, ...derive(result.trades) });
+      journal(result.closed, []);
+    },
+    rewind: (to) => {
+      const back = rewindLedger(get(), to);
+      // One update, so the chart seeks to the same moment the account is put back to.
+      set({ now: to, orders: back.orders, ...derive(back.trades) });
+      journal([], [...back.dropped, ...back.reopened]);
+    },
+    resetAccount: (capital) => {
+      useWorkspace.getState().resetPractice(capital);
+      set({ orders: [], ...derive([]) });
     },
   };
 });

@@ -10,7 +10,9 @@ import { uid } from '@/lib/uid';
 import { activePane } from '@/store/runtime';
 import { useWorkspace } from '@/store/workspace';
 import { IconButton } from '@/components/ui/IconButton';
+import { practiceProfit } from '@/lib/trading/practice';
 import { JournalDialog } from './JournalDialog';
+import { money, PracticeAccountDialog } from './PracticeAccountDialog';
 
 /** A new entry for the selected market at its current price. */
 function blank(): JournalEntry {
@@ -25,7 +27,9 @@ function blank(): JournalEntry {
 
 export function JournalPanel() {
   const entries = useWorkspace((s) => s.journal);
+  const practice = useWorkspace((s) => s.practice);
   const [editing, setEditing] = useState<JournalEntry | null>(null);
+  const [account, setAccount] = useState(false);
   const stats = journalStats(entries);
   const sorted = [...entries].sort((a, b) => b.openedAt - a.openedAt);
   const number = (v: number | null, suffix = '') => (v === null ? '—' : `${v.toFixed(2)}${suffix}`);
@@ -42,6 +46,10 @@ export function JournalPanel() {
         {summary.map(([label, value]) => (
           <span key={label}><span className="text-mute">{label} </span><span className="font-semibold">{value}</span></span>
         ))}
+        <button type="button" className="btn !h-7" data-tip="Balance of the practice account used in Bar replay; reset it here"
+          onClick={() => setAccount(true)}>
+          Practice balance <span className="font-semibold">{money(practice.capital + practiceProfit(entries, practice.epoch))}</span>
+        </button>
         <button type="button" className="btn ml-auto !h-7" disabled={!entries.length}
           onClick={() => download(new Blob([journalToCsv(sorted)], { type: 'text/csv' }), 'trading-journal.csv')}>
           <Download size={13} /> CSV
@@ -84,6 +92,7 @@ export function JournalPanel() {
           </table>
         </div>
       )}
+      {account && <PracticeAccountDialog onClose={() => setAccount(false)} />}
       {editing && <JournalDialog key={editing.id} entry={editing} onClose={() => setEditing(null)} />}
     </div>
   );

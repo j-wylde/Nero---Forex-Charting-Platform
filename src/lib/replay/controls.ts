@@ -13,9 +13,10 @@ export async function stepReplay(direction: 1 | -1): Promise<boolean> {
   stepping = true;
   try {
     if (direction < 0) {
-      // Rewinding with a trade open would let it be taken with hindsight.
-      const to = replay.position ? null : session.previousTime();
-      if (to !== null) useReplay.setState({ now: to });
+      // Going back undoes what the account did after that moment: trades opened
+      // later disappear, exits made later are undone, and the balance follows.
+      const to = session.previousTime();
+      if (to !== null) replay.rewind(to);
       return to !== null;
     }
     const next = await session.nextTime();
