@@ -26,6 +26,7 @@ const quoteCache = new TtlCache<Quote[]>(100);
 export function clearMarketCaches() {
   candleCache.clear();
   quoteCache.clear();
+  startCache.clear();
 }
 
 /** Weeks and longer are short series, so they are loaded from the very start. */
@@ -135,6 +136,31 @@ export async function getCandles(request: CandleRequest): Promise<CandleResponse
 
   const key = [symbol.id, symbol.code, request.timeframe.id, request.limit, request.before ?? 'latest'].join('|');
   return candleCache.get(key, ttlFor(request), () => loadFrom(provider, symbol.code, request));
+}
+
+const startCache = new TtlCache<number | null>(100);
+
+/**
+ * Where the broker's history for this timeframe begins (UNIX seconds), or null
+ * when the broker cannot say. A broker may keep decades of daily bars but only
+ * a few years of minute bars, so this is asked per timeframe.
+ */
+export async function getHistoryStart(symbolId: string, timeframe: Timeframe): Promise<number | null> {
+  const symbol = findSymbol(symbolId);
+  if (!symbol) throw new MarketError('bad_request', 'Unknown symbol');
+  const provider = getProvider(symbol.source)!;
+  if (!providerUsable(provider)) throw new MarketError('not_configured', unusableReason(provider));
+  if (!provider.earliestBar) return null;
+  const picked = pickInterval(provider.intervals, timeframe, requireTimeframe, timeframeSeconds);
+  if (!picked) return null;
+  const key = [symbol.id, symbol.code, picked.interval.code].join('|');
+  return startCache.get(key, 60 * 60_000, async () => {
+    try {
+      return await provider.earliestBar!(symbol.code, picked.interval.code);
+    } catch {
+      return null;
+    }
+  });
 }
 
 /** Quotes for many symbols, asking each broker once for all of its own. */

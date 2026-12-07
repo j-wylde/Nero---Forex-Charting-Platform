@@ -41,6 +41,11 @@ export interface MarketDataProvider {
   fetchBars(params: FetchBarsParams): Promise<FetchBarsResult>;
   fetchQuotes(symbols: ProviderSymbol[]): Promise<Quote[]>;
   /**
+   * Open time (seconds) of the oldest bar the broker holds for an interval, found
+   * without paging through the history. Null when it cannot be told.
+   */
+  earliestBar?(symbol: string, interval: string): Promise<number | null>;
+  /**
    * The oldest bars on offer are where the broker's history window starts, not
    * where the market began, so a period cut off there is not shown.
    */

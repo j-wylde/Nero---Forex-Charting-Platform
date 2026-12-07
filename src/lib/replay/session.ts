@@ -1,4 +1,4 @@
-import { fetchCandles } from '@/lib/feed/api';
+import { fetchCandles, fetchHistoryStart } from '@/lib/feed/api';
 import { MAX_BARS, PAGE_SIZE, type FeedInfo } from '@/lib/feed/ChartFeed';
 import { mergeCandles } from '@/lib/market/candles';
 import { nextBarTime, requireTimeframe, timeframeSeconds, type Timeframe } from '@/lib/market/timeframes';
@@ -64,6 +64,7 @@ export class ReplaySession {
     private listener: ReplayListener,
     private fetch: typeof fetchCandles = fetchCandles,
     private clock: () => number = () => Date.now() / 1000,
+    private earliest: (symbol: string, timeframe: string) => Promise<number | null> = fetchHistoryStart,
   ) {
     this.tf = requireTimeframe(timeframe);
   }
@@ -95,7 +96,27 @@ export class ReplaySession {
     this.listener.onInfo({ status: 'connecting' });
     try {
       // Newest bars at or before the replay time, then older pages for lookback.
-      const first = await this.page(Math.ceil(Math.min(now, this.clock())) + 1);
+      let first = await this.page(Math.ceil(Math.min(now, this.clock())) + 1);
+      // Nothing at or before the start: the broker's history for this interval
+      // begins later. Ask where, rather than searching forward page by page.
+      if (!closedCount(first.candles, this.tf, now)) {
+        const start = await this.earliest(this.symbol, this.tf.id).catch(() => null);
+        if (this.disposed) return;
+        if (start !== null && start > now - timeframeSeconds(this.tf)) {
+          const target = start + (SHIFT_BARS - 1) * timeframeSeconds(this.tf);
+          const moved = Math.min(nextBarTime(target, this.tf), this.clock());
+          if (moved > now) {
+            this.now = moved;
+            first = await this.page(Math.ceil(moved) + 1);
+            if (closedCount(first.candles, this.tf, moved)) {
+              this.listener.onShift?.(moved, start);
+            } else {
+              this.now = now;
+            }
+          }
+        }
+      }
+      now = this.now;
       let candles = first.candles;
       let more = first.hasMore;
       while (more && closedCount(candles, this.tf, now) < LOOKBACK && candles.length < MAX_BARS) {
