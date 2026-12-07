@@ -38,7 +38,10 @@ RUN npm prune --omit=dev
 FROM base
 
 # Copy built application
-COPY --from=build /app /app
+COPY --chown=node:node --from=build /app /app
+
+# Run as the unprivileged user that the node image provides, not as root.
+USER node
 
 # Entrypoint sets up the container.
 ENTRYPOINT [ "/app/docker-entrypoint.js" ]

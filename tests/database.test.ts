@@ -49,6 +49,7 @@ beforeAll(async () => {
   await db.exec(readFileSync('supabase/migrations/0002_workspace_documents.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/0003_broker_symbols.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/0004_watchlist_sections.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/0005_security_hardening.sql', 'utf8'));
   await db.query(`insert into auth.users (id, email) values ($1, 'ada@example.com'), ($2, 'bo@example.com')`, [A, B]);
 });
 
@@ -156,5 +157,28 @@ describe('database migration', () => {
   it('restricts avatar uploads to the owner’s folder', async () => {
     await as(A, `insert into storage.objects (bucket_id, name) values ('avatars', $1)`, [`${A}/avatar.png`]);
     await expect(as(B, `insert into storage.objects (bucket_id, name) values ('avatars', $1)`, [`${A}/x.png`])).rejects.toThrow(/row-level security/);
+  });
+
+  it('accepts only https profile picture addresses', async () => {
+    const set = (url: string | null) => as(A, `update profiles set avatar_url = $1 where id = $2`, [url, A]);
+    await set('https://project.supabase.co/storage/v1/object/public/avatars/a/avatar.png?v=1');
+    await set(null);
+    for (const bad of ['javascript:alert(1)', 'http://example.com/a.png', 'data:image/png;base64,AAAA', 'https://x.com/a b.png', 'https://x.com/"onerror=']) {
+      await expect(set(bad), bad).rejects.toThrow(/check constraint/);
+    }
+  });
+
+  it('enforces the alert and script limits in the database', async () => {
+    const save = (kind: string, data: string) => as(A,
+      `insert into user_documents (user_id, kind, data) values ($1, $2, $3)
+       on conflict (user_id, kind) do update set data = excluded.data`, [A, kind, data]);
+    const items = (n: number) => JSON.stringify(Array.from({ length: n }, (_, i) => ({ id: i })));
+    await db.exec(`update plan_limits set value = 3 where plan_id = 'free' and key in ('alerts', 'scripts')`);
+    await save('alerts', items(3));
+    await expect(save('alerts', items(4))).rejects.toThrow(/Plan limit reached: alerts/);
+    await expect(save('scripts', items(4))).rejects.toThrow(/Plan limit reached: scripts/);
+    await save('journal', items(50)); // other documents are not limited here
+    await db.exec(`update plan_limits set value = null where plan_id = 'free' and key = 'alerts'`);
+    await save('alerts', items(500));
   });
 });

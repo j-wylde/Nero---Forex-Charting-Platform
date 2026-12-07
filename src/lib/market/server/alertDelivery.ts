@@ -1,8 +1,6 @@
 import 'server-only';
-import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
 import { MarketError } from '../types';
-import { isPrivateAddress } from './article';
+import { GuardedRequestError, guardedRequest } from './netGuard';
 
 const env = (name: string) => process.env[name]?.trim() || '';
 
@@ -26,30 +24,32 @@ export interface DeliveryResult {
 
 const WEBHOOK_TIMEOUT_MS = 8000;
 
-async function assertPublic(url: URL) {
+function assertWebhookAddress(url: URL) {
   if (url.protocol !== 'https:' && !(allowPrivate() && url.protocol === 'http:')) throw new MarketError('bad_request', 'The webhook must be a full https:// address');
   if (url.username || url.password) throw new MarketError('bad_request', 'Webhook addresses with credentials are not used');
-  if (allowPrivate()) return;
-  const host = url.hostname.replace(/^\[|\]$/g, '');
-  const addresses = isIP(host) ? [{ address: host }] : await lookup(host, { all: true }).catch(() => []);
-  if (!addresses.length) throw new MarketError('bad_request', 'The webhook address could not be found');
-  if (addresses.some((a) => isPrivateAddress(a.address))) throw new MarketError('forbidden', 'This webhook address is not allowed');
 }
 
 /**
  * Posts an alert as JSON to the user's address, from the server, so the result can be read.
- * Redirects are not followed (they could lead somewhere private), and a failure is retried once.
+ * The address connected to is the one checked, redirects are not followed (they could lead
+ * somewhere private), and a failure is retried once.
  */
 export async function sendWebhook(address: string, payload: AlertPayload): Promise<DeliveryResult> {
-  const url = new URL(address);
-  await assertPublic(url);
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    throw new MarketError('bad_request', 'The webhook must be a full https:// address');
+  }
+  assertWebhookAddress(url);
   let last: DeliveryResult = { ok: false, error: 'No answer' };
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const response = await fetch(url, {
+      const response = await guardedRequest(url, {
         method: 'POST',
-        redirect: 'manual',
-        signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
+        timeoutMs: WEBHOOK_TIMEOUT_MS,
+        maxBytes: 0,
+        allowPrivate: allowPrivate(),
         headers: { 'Content-Type': 'application/json', 'User-Agent': 'ChartingPips-Alerts/1.0' },
         body: JSON.stringify({ ...payload, source: 'ChartingPips' }),
       });
@@ -58,7 +58,9 @@ export async function sendWebhook(address: string, payload: AlertPayload): Promi
       // A client error will not improve by asking again.
       if (response.status < 500) return last;
     } catch (error) {
-      last = { ok: false, error: error instanceof Error && error.name === 'TimeoutError' ? 'The receiver did not answer in time' : 'The receiver could not be reached' };
+      if (error instanceof GuardedRequestError && error.kind === 'blocked') throw new MarketError('forbidden', 'This webhook address is not allowed');
+      if (error instanceof GuardedRequestError && error.kind === 'unresolved') throw new MarketError('bad_request', 'The webhook address could not be found');
+      last = { ok: false, error: error instanceof GuardedRequestError && error.kind === 'timeout' ? 'The receiver did not answer in time' : 'The receiver could not be reached' };
     }
   }
   return last;

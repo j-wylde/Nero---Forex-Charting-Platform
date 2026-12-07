@@ -1,9 +1,8 @@
 import 'server-only';
-import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
 import { extractArticle, type ArticleBody } from '@/lib/news/article';
 import { MarketError } from '../types';
 import { TtlCache } from './cache';
+import { GuardedRequestError, guardedRequest, isPrivateAddress } from './netGuard';
 import { isKnownNewsUrl } from './news';
 
 /** What the reader returns: the article text, or why it could not be read here. */
@@ -20,66 +19,50 @@ const cache = new TtlCache<ArticleResult>(200);
 
 const env = (name: string) => process.env[name]?.trim() || '';
 
-/** True for addresses a server must never be pointed at: loopback, private, link-local, metadata. */
-export function isPrivateAddress(address: string): boolean {
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
-  const ip = mapped ? mapped[1] : address;
-  if (isIP(ip) === 4) {
-    const [a, b] = ip.split('.').map(Number);
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-  }
-  const lower = ip.toLowerCase();
-  return lower === '::' || lower === '::1' || /^f[cd]/.test(lower) || /^fe[89ab]/.test(lower);
-}
+export { isPrivateAddress };
 
 /** Only the test suites set this, so they can read a stand-in publisher on this machine. Never set it on a deployment. */
 const allowPrivate = () => env('NEWS_ALLOW_PRIVATE') === '1';
 
-async function assertPublic(url: URL) {
+function assertWebAddress(url: URL) {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new MarketError('bad_request', 'Only web addresses can be read');
   if (url.username || url.password) throw new MarketError('bad_request', 'Addresses with credentials are not read');
-  if (allowPrivate()) return;
-  const host = url.hostname.replace(/^\[|\]$/g, '');
-  const addresses = isIP(host) ? [{ address: host }] : await lookup(host, { all: true }).catch(() => []);
-  if (!addresses.length) throw new MarketError('upstream', 'The publisher’s address could not be found');
-  if (addresses.some((a) => isPrivateAddress(a.address))) throw new MarketError('forbidden', 'This address is not read');
 }
 
 async function download(start: string): Promise<{ html: string; url: string } | { status: number }> {
   let current = new URL(start);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    await assertPublic(current);
-    let response: Response;
+    assertWebAddress(current);
+    let response;
     try {
-      response = await fetch(current, {
-        redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(10_000),
+      response = await guardedRequest(current, {
+        timeoutMs: 10_000,
+        maxBytes: MAX_BYTES,
+        allowPrivate: allowPrivate(),
         headers: { 'User-Agent': 'ChartingPips reader (+article view for a news story shown in the app)', Accept: 'text/html,application/xhtml+xml' },
+        // A page that is not HTML, or a redirect, has no article to read.
+        wantBody: (status, headers) => status >= 200 && status < 300 && /html|xml/i.test(String(headers['content-type'] ?? '')),
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof GuardedRequestError) {
+        if (error.kind === 'blocked') throw new MarketError('forbidden', 'This address is not read');
+        if (error.kind === 'unresolved') throw new MarketError('upstream', 'The publisher’s address could not be found');
+      }
       throw new MarketError('upstream', 'The publisher could not be reached');
     }
     if (response.status >= 300 && response.status < 400) {
-      const next = response.headers.get('location');
+      const next = response.headers.location;
       if (!next) return { status: response.status };
-      current = new URL(next, current);
+      try {
+        current = new URL(next, current);
+      } catch {
+        return { status: 502 };
+      }
       continue;
     }
-    if (!response.ok) return { status: response.status };
-    if (!/html|xml/i.test(response.headers.get('content-type') ?? '')) return { status: 415 };
-    // Read at most MAX_BYTES: a page larger than that is not an article worth reading here.
-    const reader = response.body?.getReader();
-    if (!reader) return { status: 502 };
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    while (size < MAX_BYTES) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      size += value.byteLength;
-    }
-    void reader.cancel().catch(() => undefined);
-    return { html: Buffer.concat(chunks).toString('utf8'), url: current.toString() };
+    if (response.status < 200 || response.status >= 300) return { status: response.status };
+    if (!/html|xml/i.test(String(response.headers['content-type'] ?? ''))) return { status: 415 };
+    return { html: response.body.toString('utf8'), url: current.toString() };
   }
   throw new MarketError('upstream', 'The publisher redirected too many times');
 }
