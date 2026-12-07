@@ -8,11 +8,18 @@ import { MarketError, type Candle, type ProviderId } from '@/lib/market/types';
 const LOOKBACK = 400;
 /** Load more once fewer than this many hidden bars remain. */
 const AHEAD = 50;
+/** Bars shown when replay has to start at the very beginning of a broker's history. */
+const SHIFT_BARS = 100;
 
 export interface ReplayListener {
   onReset(candles: Candle[]): void;
   /** Older bars were added before the first visible one; the view stays where it is. */
   onMerge(candles: Candle[]): void;
+  /**
+   * The broker has no bars at or before the chosen start, so replay begins at its
+   * earliest bars instead. `now` is the new replay time, `firstBar` where history starts.
+   */
+  onShift?(now: number, firstBar: number): void;
   /** Exactly one new bar was revealed. */
   onUpdate(candle: Candle, candles: Candle[]): void;
   onInfo(info: FeedInfo): void;
@@ -103,6 +110,19 @@ export class ReplaySession {
       this.hasOlder = more;
       await this.extend();
       if (this.disposed) return;
+      // Asked to start before the broker's history begins, the bars that exist
+      // all lie after the chosen time. Start at the earliest of them rather than
+      // refusing: the later bars stay hidden until stepped to.
+      if (this.all.length && !closedCount(this.all, this.tf, this.now)) {
+        const index = Math.min(this.all.length, SHIFT_BARS) - 1;
+        const moved = Math.min(nextBarTime(this.all[index].time, this.tf), this.clock());
+        if (moved > this.now && closedCount(this.all, this.tf, moved) > 0) {
+          this.now = moved;
+          this.listener.onShift?.(moved, this.all[0].time);
+          await this.extend();
+          if (this.disposed) return;
+        }
+      }
       this.shown = -1;
       this.render();
       const count = closedCount(this.all, this.tf, this.now);

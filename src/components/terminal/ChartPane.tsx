@@ -1,5 +1,6 @@
 'use client';
 
+import { formatTime } from '@/chart/format';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Eye } from 'lucide-react';
 import { chartTone } from '@/chart/appearance';
@@ -221,6 +222,13 @@ export function ChartPane({ index }: { index: number }) {
           useReplay.getState().settle(symbol, candles, timeframeSeconds(requireTimeframe(timeframe)));
         },
         onMerge: (candles) => show.onMerge(candles),
+        onShift: (now, firstBar) => {
+          useReplay.setState({ now });
+          const zone = useWorkspace.getState().chart.settings.timezone;
+          useWorkspace.getState().notify(
+            `This broker has no ${timeframeLabel(timeframe)} history before ${formatTime(firstBar, zone, false)}, so replay starts there.`,
+          );
+        },
         onUpdate: (candle, candles) => {
           show.onUpdate(candle, candles);
           useReplay.getState().settle(symbol, [candle], timeframeSeconds(requireTimeframe(timeframe)));
