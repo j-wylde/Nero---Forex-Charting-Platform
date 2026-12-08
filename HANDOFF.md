@@ -49,3 +49,12 @@ Review and merge `security-fixes`, run migration 0005, deploy, then run `npm aud
 
 ## Uncommitted changes
 None once this branch is pushed.
+
+## Update 8 December 2026: hosted Supabase project created
+- New Supabase project **ForexCharts**, ref `hntacgboorojmxupgfuw`, region eu-west-1, org `j-wylde`. URL `https://hntacgboorojmxupgfuw.supabase.co`.
+- Migrations 0001 to 0005 applied to it, plus new `0006_revoke_trigger_function_execute.sql` (revokes API execute on the four trigger functions; clears the 8 security advisor warnings). All 7 tables have RLS.
+- `.env.local` written locally (gitignored) with the project URL and publishable key. Put the same two `NEXT_PUBLIC_SUPABASE_*` values in Fly secrets/build args for deployment.
+- Advisor performance notes (INFO only): `profiles.plan_id` foreign key has no index; `chart_layouts_user` unused so far. Left alone.
+- Not yet done in the dashboard (cannot be set by tools here): Auth > URL configuration (site URL and redirect `/auth/callback`), email confirmation SMTP (default Supabase mailer is rate limited), Google provider credentials.
+- NOT tested: sign-up, email verification, password reset and cloud sync against this project. Next action: set Auth URLs, run `npm run dev`, sign up, confirm a `profiles` row appears and a layout saves.
+- Branch `security-fixes` is checked out locally with the new migration file uncommitted; nothing pushed.
