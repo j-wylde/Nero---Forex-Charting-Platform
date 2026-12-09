@@ -7,6 +7,9 @@ app = 'chartingpips'
 primary_region = 'jnb'
 
 [build]
+  [build.args]
+    NEXT_PUBLIC_SUPABASE_URL = 'https://hntacgboorojmxupgfuw.supabase.co'
+    NEXT_PUBLIC_SUPABASE_ANON_KEY = 'sb_publishable_AAvxq8tZLO6tXK7Gp0aSpQ_RmgzAl-4'
 
 [http_service]
   internal_port = 3000

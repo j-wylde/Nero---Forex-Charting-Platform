@@ -27,6 +27,15 @@ RUN npm ci --include=dev
 # Copy application code
 COPY . .
 
+# Public Supabase settings are compiled into the browser code, so they are needed at build time.
+# Both values are public by design (the anon key is protected by row level security).
+ARG NEXT_PUBLIC_SUPABASE_URL
+ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
+ARG NEXT_PUBLIC_ENABLE_GOOGLE_AUTH
+ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL \
+    NEXT_PUBLIC_SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY \
+    NEXT_PUBLIC_ENABLE_GOOGLE_AUTH=$NEXT_PUBLIC_ENABLE_GOOGLE_AUTH
+
 # Build application
 RUN npx next build --experimental-build-mode compile
 
