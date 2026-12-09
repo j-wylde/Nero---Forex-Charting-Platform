@@ -1,4 +1,4 @@
-import { fetchCandles } from '@/lib/feed/api';
+import { fetchCandles, fetchHistoryStart } from '@/lib/feed/api';
 import { MAX_BARS, PAGE_SIZE, type FeedInfo } from '@/lib/feed/ChartFeed';
 import { mergeCandles } from '@/lib/market/candles';
 import { nextBarTime, requireTimeframe, timeframeSeconds, type Timeframe } from '@/lib/market/timeframes';
@@ -8,11 +8,18 @@ import { MarketError, type Candle, type ProviderId } from '@/lib/market/types';
 const LOOKBACK = 400;
 /** Load more once fewer than this many hidden bars remain. */
 const AHEAD = 50;
+/** Bars shown when replay has to start at the very beginning of a broker's history. */
+const SHIFT_BARS = 100;
 
 export interface ReplayListener {
   onReset(candles: Candle[]): void;
   /** Older bars were added before the first visible one; the view stays where it is. */
   onMerge(candles: Candle[]): void;
+  /**
+   * The broker has no bars at or before the chosen start, so replay begins at its
+   * earliest bars instead. `now` is the new replay time, `firstBar` where history starts.
+   */
+  onShift?(now: number, firstBar: number): void;
   /** Exactly one new bar was revealed. */
   onUpdate(candle: Candle, candles: Candle[]): void;
   onInfo(info: FeedInfo): void;
@@ -57,6 +64,7 @@ export class ReplaySession {
     private listener: ReplayListener,
     private fetch: typeof fetchCandles = fetchCandles,
     private clock: () => number = () => Date.now() / 1000,
+    private earliest: (symbol: string, timeframe: string) => Promise<number | null> = fetchHistoryStart,
   ) {
     this.tf = requireTimeframe(timeframe);
   }
@@ -88,7 +96,27 @@ export class ReplaySession {
     this.listener.onInfo({ status: 'connecting' });
     try {
       // Newest bars at or before the replay time, then older pages for lookback.
-      const first = await this.page(Math.ceil(Math.min(now, this.clock())) + 1);
+      let first = await this.page(Math.ceil(Math.min(now, this.clock())) + 1);
+      // Nothing at or before the start: the broker's history for this interval
+      // begins later. Ask where, rather than searching forward page by page.
+      if (!closedCount(first.candles, this.tf, now)) {
+        const start = await this.earliest(this.symbol, this.tf.id).catch(() => null);
+        if (this.disposed) return;
+        if (start !== null && start > now - timeframeSeconds(this.tf)) {
+          const target = start + (SHIFT_BARS - 1) * timeframeSeconds(this.tf);
+          const moved = Math.min(nextBarTime(target, this.tf), this.clock());
+          if (moved > now) {
+            this.now = moved;
+            first = await this.page(Math.ceil(moved) + 1);
+            if (closedCount(first.candles, this.tf, moved)) {
+              this.listener.onShift?.(moved, start);
+            } else {
+              this.now = now;
+            }
+          }
+        }
+      }
+      now = this.now;
       let candles = first.candles;
       let more = first.hasMore;
       while (more && closedCount(candles, this.tf, now) < LOOKBACK && candles.length < MAX_BARS) {
@@ -103,6 +131,19 @@ export class ReplaySession {
       this.hasOlder = more;
       await this.extend();
       if (this.disposed) return;
+      // Asked to start before the broker's history begins, the bars that exist
+      // all lie after the chosen time. Start at the earliest of them rather than
+      // refusing: the later bars stay hidden until stepped to.
+      if (this.all.length && !closedCount(this.all, this.tf, this.now)) {
+        const index = Math.min(this.all.length, SHIFT_BARS) - 1;
+        const moved = Math.min(nextBarTime(this.all[index].time, this.tf), this.clock());
+        if (moved > this.now && closedCount(this.all, this.tf, moved) > 0) {
+          this.now = moved;
+          this.listener.onShift?.(moved, this.all[0].time);
+          await this.extend();
+          if (this.disposed) return;
+        }
+      }
       this.shown = -1;
       this.render();
       const count = closedCount(this.all, this.tf, this.now);

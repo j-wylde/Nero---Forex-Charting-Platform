@@ -11,7 +11,7 @@ import { GET as streamRoute } from '@/app/api/market/stream/route';
 import { capitalCategory, decimalsOf, parseCapitalMessage, parseCapitalPrices, tradingDay } from '@/lib/market/capital/protocol';
 import { capital, resetCapital } from '@/lib/market/providers/capital';
 import { clearCatalogue, resolveMarkets, searchMarkets } from '@/lib/market/server/catalogue';
-import { clearMarketCaches, getCandles, getQuotes } from '@/lib/market/server/service';
+import { clearMarketCaches, getCandles, getHistoryStart, getQuotes } from '@/lib/market/server/service';
 import { findSymbol } from '@/lib/market/symbols';
 import { requireTimeframe } from '@/lib/market/timeframes';
 
@@ -217,6 +217,25 @@ describe('history', () => {
     const result = await getCandles(request('1W', 600));
     expect(result.candles[0].time).toBeLessThan(at('1990-02-01'));
     expect(result.candles.length).toBeGreaterThan(1900);
+  });
+  it('finds where a resolution starts in a handful of requests', async () => {
+    server.first = at('2021-06-09');
+    const before = priceCalls().length;
+    const start = await capital.earliestBar!('EURUSD', 'HOUR');
+    // Within the probe window of the first bar, and far fewer requests than paging back.
+    expect(start).toBeGreaterThanOrEqual(at('2021-06-09'));
+    expect(start!).toBeLessThan(at('2021-06-09') + 15 * DAY);
+    expect(priceCalls().length - before).toBeLessThan(25);
+  });
+  it('reports a timeframe’s start and caches it', async () => {
+    server.first = at('2022-02-01');
+    const tf = requireTimeframe('1h');
+    const one = await getHistoryStart('CAPITAL:EURUSD', tf);
+    const calls = priceCalls().length;
+    const two = await getHistoryStart('CAPITAL:EURUSD', tf);
+    expect(one).not.toBeNull();
+    expect(two).toBe(one);
+    expect(priceCalls().length).toBe(calls);
   });
   it('says when a market is not offered', async () => {
     await expect(capital.fetchBars({ symbol: 'NOPE', interval: 'HOUR', limit: 10 })).rejects.toMatchObject({ code: 'unsupported' });

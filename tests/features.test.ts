@@ -177,6 +177,88 @@ describe('bar replay', () => {
     expect(closedCount(all, hour, now)).toBeGreaterThan(0);
   });
 
+  it('starts at the earliest bars when the broker has nothing at or before the chosen start', async () => {
+    // History exists only from bar 300 on; the user asks for bar 10.
+    const late = all.slice(300);
+    const lateSource = vi.fn(async ({ limit, before }: { limit: number; before?: number }): Promise<CandleResponse> => {
+      const eligible = before ? late.filter((c) => c.time < before) : late;
+      const candles = eligible.slice(-limit);
+      return {
+        candles, source: 'capital', sourceSymbol: 'GOLD', hasMore: eligible.length > candles.length, aggregatedFrom: null,
+        forming: [], nativeInterval: '1h', live: { kind: 'poll', seconds: 60 }, rejected: 0,
+      };
+    });
+    let view: Candle[] = [];
+    let shifted: [number, number] | null = null;
+    const infos: string[] = [];
+    const session = new ReplaySession('XAUUSD', '1h', {
+      onReset: (c) => { view = [...c]; },
+      onMerge: (c) => { view = [...c]; },
+      onShift: (now, first) => { shifted = [now, first]; },
+      onUpdate: (_c, list) => { view = [...list]; },
+      onInfo: (i) => infos.push(i.status),
+    }, lateSource, () => all.at(-1)!.time + 7200);
+    await session.load(all[10].time + 1800);
+    expect(shifted).not.toBeNull();
+    expect(shifted![1]).toBe(late[0].time);
+    // Replay time moved to the close of the 100th bar; nothing after it is shown.
+    expect(view[0].time).toBe(late[0].time);
+    expect(view.at(-1)!.time).toBe(late[99].time);
+    expect(view.at(-1)!.time + 3600).toBeLessThanOrEqual(shifted![0]);
+    expect(infos.at(-1)).toBe('historical');
+    expect((await session.nextTime())).toBe(late[100].time + 3600);
+  });
+
+  it('asks the broker where its history starts instead of searching forward', async () => {
+    const late = all.slice(300);
+    const lateSource = vi.fn(async ({ limit, before }: { limit: number; before?: number }): Promise<CandleResponse> => {
+      const eligible = before ? late.filter((c) => c.time < before) : late;
+      const candles = eligible.slice(-limit);
+      return {
+        candles, source: 'capital', sourceSymbol: 'GOLD', hasMore: eligible.length > candles.length, aggregatedFrom: null,
+        forming: [], nativeInterval: '1h', live: { kind: 'poll', seconds: 60 }, rejected: 0,
+      };
+    });
+    const earliest = vi.fn(async () => late[0].time);
+    let view: Candle[] = [];
+    let shifted: [number, number] | null = null;
+    const session = new ReplaySession('XAUUSD', '1h', {
+      onReset: (c) => { view = [...c]; },
+      onMerge: (c) => { view = [...c]; },
+      onShift: (now, first) => { shifted = [now, first]; },
+      onUpdate: (_c, list) => { view = [...list]; },
+      onInfo: () => undefined,
+    }, lateSource, () => all.at(-1)!.time + 7200, earliest);
+    await session.load(all[10].time + 1800);
+    expect(earliest).toHaveBeenCalledTimes(1);
+    expect(shifted![1]).toBe(late[0].time);
+    expect(view[0].time).toBe(late[0].time);
+    expect(view.at(-1)!.time).toBe(late[99].time);
+    // One empty first page, one page at the new start, then the hidden bars: no long search.
+    expect(lateSource.mock.calls.length).toBeLessThan(8);
+  });
+
+  it('falls back to searching forward when the broker cannot say where history starts', async () => {
+    const late = all.slice(300);
+    const lateSource = vi.fn(async ({ limit, before }: { limit: number; before?: number }): Promise<CandleResponse> => {
+      const eligible = before ? late.filter((c) => c.time < before) : late;
+      const candles = eligible.slice(-limit);
+      return {
+        candles, source: 'capital', sourceSymbol: 'GOLD', hasMore: eligible.length > candles.length, aggregatedFrom: null,
+        forming: [], nativeInterval: '1h', live: { kind: 'poll', seconds: 60 }, rejected: 0,
+      };
+    });
+    let view: Candle[] = [];
+    const session = new ReplaySession('XAUUSD', '1h', {
+      onReset: (c) => { view = [...c]; },
+      onMerge: (c) => { view = [...c]; },
+      onUpdate: (_c, list) => { view = [...list]; },
+      onInfo: () => undefined,
+    }, lateSource, () => all.at(-1)!.time + 7200, async () => null);
+    await session.load(all[10].time + 1800);
+    expect(view[0].time).toBe(late[0].time);
+  });
+
   it('loads older history when the chart is scrolled back, still without the future', async () => {
     let view: Candle[] = [];
     let merges = 0;

@@ -46,6 +46,23 @@ export async function fetchCandles(query: CandleQuery): Promise<CandleResponse> 
   }
 }
 
+/** Where the broker's history for this timeframe starts (UNIX seconds), or null when unknown. */
+export async function fetchHistoryStart(symbol: string, timeframe: string): Promise<number | null> {
+  const params = new URLSearchParams({ symbol, tf: timeframe });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CANDLE_TIMEOUT_MS);
+  try {
+    const body = await read<{ earliest: number | null }>(
+      await fetch(`/api/market/history-start?${params}`, { signal: controller.signal }),
+    );
+    return typeof body.earliest === 'number' ? body.earliest : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchQuotes(symbols: string[]): Promise<Quote[]> {
   const params = new URLSearchParams({ symbols: symbols.join(',') });
   const body = await read<{ quotes: Quote[] }>(await fetch(`/api/market/quotes?${params}`));

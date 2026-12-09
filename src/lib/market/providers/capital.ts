@@ -61,6 +61,44 @@ async function older(epic: string, resolution: string, seconds: number, limit: n
   return { bars: [], hasMore: false };
 }
 
+/** Calendar span one existence probe looks at. */
+const PROBE_SPAN = 14 * DAY;
+/** No market data older than this is searched for. */
+const PROBE_FLOOR = Date.UTC(1980, 0, 1) / 1000;
+
+/**
+ * Finds where a resolution's history starts: steps back in doubling jumps until a
+ * window holds no bars, then halves the gap. About fifteen small requests, where
+ * paging back through empty windows would take hundreds.
+ */
+async function earliest(epic: string, resolution: string): Promise<number | null> {
+  const bars = async (from: number, max: number) => {
+    const reply = await capitalGet(pricesPath(epic, {
+      resolution, max: String(max), from: capitalDate(from), to: capitalDate(from + PROBE_SPAN),
+    }));
+    if (reply.status === 400) return [];
+    const rows = unwrap(reply, epic, resolution);
+    return rows === 'empty' ? [] : rows;
+  };
+  let yes = Math.floor(Date.now() / 1000) - PROBE_SPAN;
+  if (!(await bars(yes, 1)).length) return null;
+  let step = PROBE_SPAN * 2;
+  let no = yes - step;
+  while (no > PROBE_FLOOR && (await bars(no, 1)).length) {
+    yes = no;
+    step *= 2;
+    no = yes - step;
+  }
+  if (no <= PROBE_FLOOR) no = PROBE_FLOOR;
+  while (yes - no > PROBE_SPAN / 2) {
+    const mid = Math.floor((yes + no) / 2);
+    if ((await bars(mid, 1)).length) yes = mid;
+    else no = mid;
+  }
+  const found = await bars(yes, CAPITAL_MAX_PRICES);
+  return found.length ? Math.min(...found.map((c) => c.time)) : yes;
+}
+
 const finite = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
 
@@ -110,6 +148,11 @@ export const capital: MarketDataProvider = {
     const rows = unwrap(reply, symbol, interval);
     if (rows === 'empty') return { bars: [], hasMore: false };
     return { bars: rows.slice(-Math.max(1, limit)), hasMore: rows.length > 0 };
+  },
+
+  async earliestBar(symbol, interval) {
+    const resolution = CAPITAL_RESOLUTIONS.find((r) => r.code === interval);
+    return resolution ? earliest(symbol, interval) : null;
   },
 
   async fetchQuotes(symbols) {
