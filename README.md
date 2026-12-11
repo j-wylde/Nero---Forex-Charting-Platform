@@ -117,7 +117,7 @@ npm i -D playwright && npx playwright install chromium   # once, for browser tes
 npm run test:e2e         # drives the production build in Chromium
 ```
 
-- Indicator results are compared with TA-Lib (`scripts/generate-indicator-reference.py` regenerates the reference).
+- Indicator results are compared with TA-Lib, computed in the test by the `ta-lib` npm package (`scripts/generate-test-candles.py` regenerates the input candles).
 - Database tests run the real migrations, row level security and plan limits in an in-process Postgres (PGlite) with stand-ins for Supabase's auth and storage schemas.
 - Broker, calendar and browser tests use **local stand-ins** for Binance, Deriv, Capital.com and the calendar feed, with generated data. They prove the app handles the documented formats, not that the real services accept your account. That is what `check:providers` is for.
 - Browser tests run in Chromium only. Firefox and Safari are untested. Two steps wait for a stand-in price to change, which can take over a minute.
