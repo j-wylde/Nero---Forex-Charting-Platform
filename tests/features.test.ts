@@ -15,7 +15,7 @@ import { tradeMarkers } from '@/lib/script/chartRunner';
 import { barsThrough } from '@/lib/script/output';
 import { checkExit, validBracket } from '@/lib/trading/paper';
 import { brokerSettings, EMPTY_FORM } from '@/store/tester';
-import fixture from './fixtures/talib.json';
+import fixture from './fixtures/candles.json';
 
 const hour = requireTimeframe('1h');
 const T = 1_700_000_000 - (1_700_000_000 % 3600);

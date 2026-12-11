@@ -1,12 +1,42 @@
 import { describe, expect, it } from 'vitest';
+import * as talib from 'ta-lib';
+import talibPackage from 'ta-lib/package.json';
 import * as m from '@/lib/indicators/math';
 import { createInstance, defaultParams, getIndicator, INDICATORS, sanitizeParams, searchIndicators } from '@/lib/indicators/registry';
 import { fairValueGaps, newYorkOffset, periodKey, periodLevels, sessionBoxes } from '@/lib/indicators/priceAction';
 import type { Candle } from '@/lib/market/types';
-import fixture from './fixtures/talib.json';
+import fixture from './fixtures/candles.json';
 
 const candles = fixture.candles as Candle[];
-const reference = fixture.reference as Record<string, Array<number | null>>;
+
+const close = candles.map((c) => c.close);
+const hl = { high: candles.map((c) => c.high), low: candles.map((c) => c.low) };
+const hlc = { ...hl, close };
+const hlcv = { ...hlc, volume: candles.map((c) => c.volume) };
+/** One entry per candle: null until TA-Lib's first value. */
+const perCandle = (begIdx: number, values: Float64Array): Array<number | null> =>
+  candles.map((_, i) => (i < begIdx ? null : values[i - begIdx]));
+const series = (r: { begIdx: number; values: Float64Array }) => perCandle(r.begIdx, r.values);
+
+const macd = talib.macd(close, { fastPeriod: 12, slowPeriod: 26, signalPeriod: 9 });
+const bb = talib.bbands(close, { timePeriod: 20, nbDevUp: 2, nbDevDn: 2, maType: talib.MAType.SMA });
+const stoch = talib.stoch(hlc, { fastKPeriod: 14, slowKPeriod: 3, slowKMaType: talib.MAType.SMA, slowDPeriod: 3, slowDMaType: talib.MAType.SMA });
+const aroon = talib.aroon(hl, { timePeriod: 14 });
+const reference: Record<string, Array<number | null>> = {
+  sma: series(talib.sma(close, { timePeriod: 20 })), ema: series(talib.ema(close, { timePeriod: 20 })), wma: series(talib.wma(close, { timePeriod: 20 })),
+  rsi: series(talib.rsi(close, { timePeriod: 14 })),
+  macd: perCandle(macd.begIdx, macd.outMacd), macdSignal: perCandle(macd.begIdx, macd.outMacdSignal), macdHist: perCandle(macd.begIdx, macd.outMacdHist),
+  bbUpper: perCandle(bb.begIdx, bb.outUpperBand), bbBasis: perCandle(bb.begIdx, bb.outMiddleBand), bbLower: perCandle(bb.begIdx, bb.outLowerBand),
+  stochK: perCandle(stoch.begIdx, stoch.outSlowK), stochD: perCandle(stoch.begIdx, stoch.outSlowD),
+  atr: series(talib.atr(hlc, { timePeriod: 14 })), cci: series(talib.cci(hlc, { timePeriod: 20 })),
+  willr: series(talib.willr(hlc, { timePeriod: 14 })), mom: series(talib.mom(close, { timePeriod: 10 })),
+  roc: series(talib.roc(close, { timePeriod: 9 })), mfi: series(talib.mfi(hlcv, { timePeriod: 14 })),
+  adx: series(talib.adx(hlc, { timePeriod: 14 })), plusDi: series(talib.plusDi(hlc, { timePeriod: 14 })),
+  minusDi: series(talib.minusDi(hlc, { timePeriod: 14 })),
+  aroonUp: perCandle(aroon.begIdx, aroon.outAroonUp), aroonDown: perCandle(aroon.begIdx, aroon.outAroonDown),
+  sar: series(talib.sar(hl, { acceleration: 0.02, maximum: 0.2 })), stdev: series(talib.stddev(close, { timePeriod: 20, nbDev: 1 })),
+  obv: series(talib.obv(close, { volume: hlcv.volume })),
+};
 
 const run = (id: string, data: Candle[] = candles, params = {}) => {
   const def = getIndicator(id)!;
@@ -25,7 +55,7 @@ function matches(actual: number[], name: string, from: number, tolerance = 1e-6)
   expect(compared).toBeGreaterThan(100);
 }
 
-describe(`indicators against TA-Lib ${fixture.talib}`, () => {
+describe(`indicators against TA-Lib ${talibPackage.version}`, () => {
   it('moving averages', () => {
     matches(run('sma').plots.ma, 'sma', 0);
     matches(run('ema').plots.ma, 'ema', 0);
