@@ -36,6 +36,10 @@ interface ReplayState extends Ledger {
 
   pick(): void;
   start(now: number): void;
+  /** Puts the replay away, with its practice account, and leaves it. Returns false if there is nothing to save. */
+  saveAndExit(): boolean;
+  /** Continues the saved replay on its market and timeframe. Returns false if none is saved. */
+  resume(): boolean;
   exit(): void;
   /**
    * Opens a trade at the last close, or places a pending order when `order.price`
@@ -102,6 +106,23 @@ export const useReplay = create<ReplayState>()((set, get) => {
       const back = rewindLedger(get(), now);
       set({ status: 'on', now, playing: false, orders: back.orders, ...derive(back.trades) });
       journal([], [...back.dropped, ...back.reopened]);
+    },
+    saveAndExit: () => {
+      const { status, now, speed, trades, orders } = get();
+      if (status !== 'on') return false;
+      const { chart, setReplaySave } = useWorkspace.getState();
+      setReplaySave({ symbol: chart.symbol, timeframe: chart.timeframe, now, speed, trades, orders, savedAt: Date.now() });
+      set({ status: 'off', playing: false, orders: [], ...derive([]) });
+      return true;
+    },
+    resume: () => {
+      const { replaySave: save, setSymbol, setTimeframe } = useWorkspace.getState();
+      if (!save) return false;
+      // The chart goes back to the market the replay was saved on before replay starts there.
+      setSymbol(save.symbol);
+      setTimeframe(save.timeframe);
+      set({ status: 'on', now: save.now, speed: save.speed, playing: false, orders: save.orders, ...derive(save.trades) });
+      return true;
     },
     // An unfinished practice trade is discarded, never filled at a price the user did not see.
     exit: () => set({ status: 'off', playing: false, orders: [], ...derive([]) }),

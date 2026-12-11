@@ -92,6 +92,8 @@ export function ChartPane({ index }: { index: number }) {
       precision: market.precision,
       pip: pipSize(market),
       forexDay: market.category !== 'crypto' && market.category !== 'synthetics',
+      // "Current week" follows the replay clock while replaying.
+      reference: () => { const r = useReplay.getState(); return r.status === 'on' ? r.now : Date.now() / 1000; },
     }),
     [settings, chartType, timeframe, theme, cursor, animations, symbol, market],
   );

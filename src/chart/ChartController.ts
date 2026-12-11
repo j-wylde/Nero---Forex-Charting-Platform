@@ -45,6 +45,8 @@ export interface ChartConfig {
   animations: boolean;
   /** Price size of a pip; 0 where pips do not apply. */
   pip: number;
+  /** The moment "this week" is measured from, in seconds: the present, or the replay clock. */
+  reference?: () => number;
 }
 
 export interface LegendData {
@@ -117,6 +119,8 @@ export class ChartController {
   private scriptSeries: Array<Array<ISeriesApi<SeriesType>>> = [];
   /** True while the pointer is over this chart and others mirror it. */
   private sharing = false;
+  /** Time label for the crosshair where there is no bar, which the library leaves blank. */
+  private ghost: HTMLDivElement;
   private throttle: ReturnType<typeof setTimeout> | null = null;
   private clock: ReturnType<typeof setInterval>;
   readonly drawings: DrawingLayer;
@@ -145,7 +149,7 @@ export class ChartController {
       precision: () => this.config.precision,
       pip: () => this.config.pip,
       cursor: () => this.config.cursor,
-      formatTime: (time) => formatTime(time, this.config.timezone, this.daily, this.tf.unit === 's'),
+      formatTime: (time) => formatTime(time, this.config.timezone, this.daily, this.tf.unit === 's', this.reference),
       onContextMenu: (request) => events.onContextMenu(request),
       onZoomDone: () => events.onZoomDone(),
       onEdit: (id) => events.onEditDrawing(id),
@@ -168,6 +172,14 @@ export class ChartController {
       onMove: (id, price) => events.onMoveAlert(id, price),
       onEdit: (id) => events.onEditAlert(id),
     });
+    this.ghost = document.createElement('div');
+    this.ghost.setAttribute('aria-hidden', 'true');
+    Object.assign(this.ghost.style, {
+      position: 'absolute', display: 'none', zIndex: '3', pointerEvents: 'none', whiteSpace: 'nowrap', color: '#ffffff',
+      font: '12px "IBM Plex Sans Variable", system-ui, sans-serif', padding: '0 8px', alignItems: 'center',
+    });
+    if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+    container.appendChild(this.ghost);
     this.chart.subscribeCrosshairMove(this.handleCrosshair);
     this.chart.subscribeClick((param) => {
       const bar = param.logical === undefined ? undefined : this.display[Math.round(param.logical)];
@@ -186,6 +198,7 @@ export class ChartController {
     if (this.throttle) clearTimeout(this.throttle);
     this.alerts.destroy();
     this.drawings.destroy();
+    this.ghost.remove();
     this.chart.remove();
   }
 
@@ -440,6 +453,10 @@ export class ChartController {
     return this.config.cursor === 'cross' || this.aiming;
   }
 
+  private get reference(): number {
+    return this.config.reference?.() ?? Date.now() / 1000;
+  }
+
   /** Chart movement is smoothed unless switched off here or on the device. */
   private get motion() {
     return this.config.animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -469,7 +486,8 @@ export class ChartController {
       layout: {
         background: { color: c.background }, textColor: c.text, fontSize: 12,
         fontFamily: '"IBM Plex Sans Variable", system-ui, sans-serif',
-        attributionLogo: true,
+        // The on-chart logo is off by request. The licence attribution lives on /about.
+        attributionLogo: false,
         panes: { separatorColor: '#000000', separatorHoverColor: withAlpha(c.accent, 0.25) },
       },
       grid: {
@@ -486,9 +504,9 @@ export class ChartController {
       kineticScroll: { mouse: animate, touch: true },
       timeScale: {
         borderColor: c.border, timeVisible: !daily, secondsVisible: seconds, minBarSpacing: 0.15,
-        tickMarkFormatter: (time: Time, kind: number) => formatTick(time as number, kind, timezone, daily),
+        tickMarkFormatter: (time: Time, kind: number) => formatTick(time as number, kind, timezone, daily, this.reference),
       },
-      localization: { timeFormatter: (time: Time) => formatTime(time as number, timezone, daily, seconds) },
+      localization: { timeFormatter: (time: Time) => formatTime(time as number, timezone, daily, seconds, this.reference) },
     });
     this.chart.priceScale('right').applyOptions({
       mode: scale === 'log' ? PriceScaleMode.Logarithmic : scale === 'percent' ? PriceScaleMode.Percentage : PriceScaleMode.Normal,
@@ -522,6 +540,11 @@ export class ChartController {
     this.overlay.labels = { price: this.drawings.priceLabels, time: this.drawings.timeLabels };
     this.main.attachPrimitive(this.overlay);
     this.createScripts(this.createIndicators());
+    // Vertical lines continue through every indicator pane.
+    this.chart.panes().forEach((pane, i) => {
+      const holder = i > 0 ? pane.getSeries()[0] : undefined;
+      holder?.attachPrimitive(new CanvasLayer((ctx, width, height) => this.drawings.paintVerticalLines(ctx, width, height), 'bottom'));
+    });
     this.setAllData();
     this.fillScripts();
     this.alerts.attach();
@@ -985,7 +1008,34 @@ export class ChartController {
     this.overlay.refresh();
   }
 
+  /**
+   * Over the empty space past the newest bar (or before the oldest) the library draws
+   * no time label, so one is drawn here from the bar spacing, like the one over a bar.
+   */
+  private updateGhost(param: MouseEventParams) {
+    const g = this.ghost;
+    const index = param.logical === undefined ? null : Math.round(param.logical);
+    const n = this.display.length;
+    const empty = param.point && param.time === undefined && index !== null && n > 0 && this.crosshairVisible;
+    const step = timeframeSeconds(this.tf);
+    const time = !empty || index === null ? null : index < 0 ? this.display[0].time + index * step : this.timeAt(index);
+    if (time === null || !param.point) {
+      g.style.display = 'none';
+      return;
+    }
+    const { timezone } = this.config;
+    g.textContent = formatTime(time, timezone, this.daily, this.tf.unit === 's', this.reference);
+    g.style.display = 'flex';
+    g.style.background = this.config.canvas?.crosshair ?? '#4c525e';
+    const axis = this.chart.timeScale().height();
+    const plot = this.container.clientWidth - this.chart.priceScale('right').width();
+    g.style.height = `${axis}px`;
+    g.style.top = `${this.container.clientHeight - axis}px`;
+    g.style.left = `${Math.max(0, Math.min(param.point.x - g.offsetWidth / 2, plot - g.offsetWidth))}px`;
+  }
+
   private handleCrosshair = (param: MouseEventParams) => {
+    this.updateGhost(param);
     const index = param.logical === undefined || !param.point ? null : Math.round(param.logical);
     // Only real pointer movement is shared, so synced charts cannot echo each other.
     if (param.sourceEvent && index !== null) {

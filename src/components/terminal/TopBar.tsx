@@ -18,6 +18,7 @@ import { useScrollFade } from '@/components/ui/useScrollFade';
 import { AccountMenu } from './AccountMenu';
 import { openBottomTab } from './BottomPanel';
 import { ExportMenu } from './ExportMenu';
+import { DockedFavoriteToolbar } from './FavoriteToolbar';
 import { LayoutMenu } from './LayoutMenu';
 import { useRightPanel } from './useRightPanel';
 
@@ -103,7 +104,7 @@ export function TopBar() {
 
   return (
     // The descendant rules give every button here the same, roomier size; menus open outside it.
-    <header ref={bar} className="scroll-fade flex h-[52px] shrink-0 items-center gap-0.5 overflow-x-auto bg-panel px-2 text-sm max-lg:[--fade-pin:44px] [@media(max-height:500px)]:h-11 [&_button]:!h-9 [&_button]:!min-w-9 [&_button]:!rounded-md">
+    <header ref={bar} id="topbar" className="scroll-fade data-[drop]:bg-accent/15 data-[drop]:shadow-[inset_0_0_0_2px_var(--color-accent)] flex h-[52px] shrink-0 items-center gap-0.5 overflow-x-auto bg-panel px-2 text-sm max-lg:[--fade-pin:44px] [@media(max-height:500px)]:h-11 [&_button]:!h-9 [&_button]:!min-w-9 [&_button]:!rounded-md">
       <span className="mr-1.5 flex shrink-0 items-center gap-2 text-[15px] font-semibold">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icon.svg" alt="" width={28} height={28} />
@@ -144,6 +145,7 @@ export function TopBar() {
       <IconButton label="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo}><Undo2 {...ICON} /></IconButton>
       <IconButton label="Redo (Ctrl+Y)" disabled={!canRedo} onClick={redo}><Redo2 {...ICON} /></IconButton>
       <span className="min-w-2 flex-1" />
+      <DockedFavoriteToolbar />
       <LayoutMenu />
       <ExportMenu />
       <IconButton label="Chart settings" onClick={() => open('settings')}><Settings {...ICON} /></IconButton>

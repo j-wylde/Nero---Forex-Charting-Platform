@@ -74,7 +74,7 @@ function HistoryNote({ pane, market, timeframe }: { pane: number; market: Market
 }
 
 export function Legend({ pane }: { pane: number }) {
-  const { symbol, timeframe, chartType, indicators, scripts } = useWorkspace((s) => paneDocument(s, pane));
+  const { symbol, timeframe, chartType, indicators, scripts, settings } = useWorkspace((s) => paneDocument(s, pane));
   const library = useWorkspace((s) => s.scripts);
   const { legend, quote, scriptErrors } = useRuntime((s) => s.panes[pane] ?? EMPTY_PANE);
   const [collapsed, setCollapsed] = useState(false);
@@ -113,7 +113,7 @@ export function Legend({ pane }: { pane: number }) {
           </span>
         )}
       </div>
-      {quote.bid !== null && quote.ask !== null && (
+      {quote.bid !== null && quote.ask !== null && settings.bidAskBox !== false && (
         <div className="my-0.5 flex items-center gap-1 text-[11px]" aria-label="Current prices">
           <span className="flex min-w-20 flex-col items-center rounded border border-down/60 bg-panel/90 px-2 leading-tight text-down">
             <span className="text-[13px] font-semibold tabular-nums">{fmt(quote.bid)}</span>
@@ -126,6 +126,11 @@ export function Legend({ pane }: { pane: number }) {
             <span className="text-[13px] font-semibold tabular-nums">{fmt(quote.ask)}</span>
             <span className="text-[10px]">Ask</span>
           </span>
+          <button type="button" aria-label="Hide bid and ask prices" data-tip="Hide bid and ask. Turn them back on in Chart settings"
+            className="pointer-events-auto cursor-pointer rounded p-1 text-mute hover:text-ink"
+            onClick={() => useWorkspace.getState().setSettings({ bidAskBox: false })}>
+            <X size={14} />
+          </button>
         </div>
       )}
       <HistoryNote pane={pane} market={market} timeframe={timeframe} />

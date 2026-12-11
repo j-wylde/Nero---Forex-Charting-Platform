@@ -1,9 +1,10 @@
 'use client';
 
-import { GripVertical, PanelBottom, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react';
+import { GripVertical, PanelBottom, Pause, Play, Save, SkipBack, SkipForward, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatPrice, formatTime } from '@/chart/format';
 import { findSymbol, tickerOf } from '@/lib/market/symbols';
+import { timeframeLabel } from '@/lib/market/timeframes';
 import { stepReplay, togglePlay } from '@/lib/replay/controls';
 import { isPosition } from '@/lib/drawings/model';
 import { openProfit, orderFromTool, practiceProfit } from '@/lib/trading/practice';
@@ -17,6 +18,8 @@ import { useDraggable } from '@/components/ui/useDraggable';
 
 function StartPicker() {
   const [date, setDate] = useState('');
+  const saved = useWorkspace((s) => s.replaySave);
+  const timezone = useWorkspace((s) => s.chart.settings.timezone);
   const start = () => {
     // The input is local wall-clock time.
     const time = Math.floor(new Date(date).getTime() / 1000);
@@ -29,6 +32,17 @@ function StartPicker() {
       <span className="text-mute">click a bar on the chart, or</span>
       <input type="datetime-local" aria-label="Replay start date" className="field !h-8 !w-52" value={date} onChange={(e) => setDate(e.target.value)} />
       <button type="button" className="btn btn-primary" disabled={!date} onClick={start}>Start here</button>
+      {saved && (
+        <>
+          <span aria-hidden className="mx-1 h-5 w-px bg-line" />
+          <button type="button" className="btn" data-tip="Continue the replay you saved, with its practice trades"
+            onClick={() => useReplay.getState().resume()}>
+            Resume saved: {tickerOf(saved.symbol)} {timeframeLabel(saved.timeframe)}, {formatTime(saved.now, timezone, false)}
+          </button>
+          <button type="button" className="btn" aria-label="Discard saved replay" data-tip="Discard the saved replay"
+            onClick={() => useWorkspace.getState().setReplaySave(null)}>Discard</button>
+        </>
+      )}
     </>
   );
 }
@@ -177,6 +191,12 @@ export function ReplayBar() {
       )}
       <span className="flex-1" />
       {placement && <IconButton label="Dock replay bar" onClick={reset}><PanelBottom size={18} /></IconButton>}
+      {status === 'on' && (
+        <IconButton label="Save replay and exit (continue later)" data-tip="Save this replay and exit. Resume it from the Replay button"
+          onClick={() => { if (useReplay.getState().saveAndExit()) useWorkspace.getState().notify('Replay saved. Press Replay to resume it.'); }}>
+          <Save size={19} strokeWidth={1.6} />
+        </IconButton>
+      )}
       <IconButton label="Exit replay" onClick={() => useReplay.getState().exit()}><X size={20} /></IconButton>
     </div>
   );

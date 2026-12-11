@@ -10,7 +10,7 @@ import { Dialog } from '@/components/ui/Dialog';
 
 const TABS = { symbol: 'Symbol', scales: 'Scales and lines', canvas: 'Canvas' } as const;
 type Tab = keyof typeof TABS;
-type Flag = 'watermark' | 'sessionBreaks' | 'countdown' | 'bidAsk' | 'grid';
+type Flag = 'watermark' | 'sessionBreaks' | 'countdown' | 'bidAsk' | 'bidAskBox' | 'grid';
 
 const CANDLE_ROWS = [
   { part: 'body', label: 'Body', up: 'bodyUp', down: 'bodyDown' },
@@ -100,6 +100,7 @@ export function SettingsDialog() {
             </label>
             {check('countdown', 'Countdown to bar close')}
             {check('bidAsk', 'Bid and ask lines (live feeds that provide them)')}
+            {check('bidAskBox', 'Bid and ask prices in the chart header')}
             {check('sessionBreaks', 'Trading day separators (intraday)')}
           </>
         )}

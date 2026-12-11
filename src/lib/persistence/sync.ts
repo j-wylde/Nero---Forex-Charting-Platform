@@ -43,14 +43,14 @@ export interface StoreLike {
 
 const preferencesOf = (s: PersistedState): RemotePreferences => ({
   chart: s.chart, multi: s.multi, theme: s.theme, chartTheme: s.chartTheme, removeLocked: s.removeLocked,
-  favorites: s.favorites, magnet: s.magnet, favoriteTools: s.favoriteTools, favoriteBar: s.favoriteBar,
+  favorites: s.favorites, magnet: s.magnet, favoriteTools: s.favoriteTools, favoriteBar: s.favoriteBar, favoriteDock: s.favoriteDock, replaySave: s.replaySave,
   cursor: s.cursor, toolStyles: s.toolStyles, stayInDrawing: s.stayInDrawing, lockDrawings: s.lockDrawings,
   animations: s.animations, drawingTemplates: s.drawingTemplates, activeLayoutId: s.activeLayoutId, activeWatchlist: s.activeWatchlist,
   watchColumns: s.watchColumns, collapsedSections: s.collapsedSections, panels: s.panels, practice: s.practice, watchlistOrder: s.watchlists.map((w) => w.name),
 });
 
 const PREFERENCE_KEYS = [
-  'chart', 'multi', 'theme', 'chartTheme', 'removeLocked', 'favorites', 'magnet', 'favoriteTools', 'favoriteBar', 'cursor', 'toolStyles',
+  'chart', 'multi', 'theme', 'chartTheme', 'removeLocked', 'favorites', 'magnet', 'favoriteTools', 'favoriteBar', 'favoriteDock', 'replaySave', 'cursor', 'toolStyles',
   'stayInDrawing', 'lockDrawings', 'animations', 'drawingTemplates',
   'activeLayoutId', 'activeWatchlist',
   'watchColumns', 'collapsedSections', 'panels', 'practice',

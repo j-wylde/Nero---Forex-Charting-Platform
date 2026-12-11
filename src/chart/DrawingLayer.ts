@@ -278,6 +278,23 @@ export class DrawingLayer {
     }
   }
 
+  /**
+   * Only the vertical lines, for the panes under the price pane: they share the time
+   * axis, so a line drawn on the chart runs through the indicators as well.
+   */
+  paintVerticalLines(ctx: CanvasRenderingContext2D, width: number, height: number) {
+    const view = this.projection(width, height);
+    if (!view) return;
+    const colors = this.host.colors();
+    const { drawings, selected } = this.state;
+    const also = new Set(this.state.also);
+    for (const drawing of drawings) {
+      if (drawing.type !== 'vline' || !this.shown(drawing)) continue;
+      const shown = this.drag?.draft?.id === drawing.id ? this.drag.draft : drawing;
+      drawShape(ctx, shown, view, colors, drawing.id === selected || also.has(drawing.id), false);
+    }
+  }
+
   private shown(drawing: Drawing) {
     return !drawing.hidden && !this.state.hideAll && this.host.visible(drawing);
   }

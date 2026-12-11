@@ -12,6 +12,7 @@ import { allows, DEFAULT_LIMITS, type LimitKey, type Limits } from '@/lib/entitl
 import { createInstance, getIndicator } from '@/lib/indicators/registry';
 import type { IndicatorInstance } from '@/lib/indicators/types';
 import { isJournalEntry, type JournalEntry } from '@/lib/journal';
+import { sanitizeReplaySave, type ReplaySave } from '@/lib/replay/save';
 import { DEFAULT_SYNC, getGrid, type GridId, type SyncOptions } from '@/lib/layouts';
 import { findSymbol } from '@/lib/market/symbols';
 import { parseTimeframe } from '@/lib/market/timeframes';
@@ -34,6 +35,8 @@ export interface ChartSettings {
   sessionBreaks: boolean;
   countdown: boolean;
   bidAsk: boolean;
+  /** The bid and ask price boxes in the chart header. */
+  bidAskBox: boolean;
   timezone: string;
   /** Renko, range, Kagi and P&F box size; 0 picks one from volatility. */
   boxSize: number;
@@ -126,6 +129,10 @@ export interface Preferences {
   favoriteTools: FavoriteTool[];
   /** Whether the floating toolbar of starred tools is shown. */
   favoriteBar: boolean;
+  /** Where the starred tools sit: floating over the charts, or docked in the header. */
+  favoriteDock: 'float' | 'header';
+  /** A replay put away to be continued later, or null. */
+  replaySave: ReplaySave | null;
   /** Pointer shown over the chart: crosshair lines, a plain arrow, or the eraser. */
   cursor: CursorMode;
   /** Keeps a tool selected after it places a drawing. */
@@ -208,6 +215,8 @@ export interface WorkspaceState extends PersistedState {
   /** Puts a starred tool at another place on the favourites toolbar. */
   moveFavoriteTool(tool: FavoriteTool, toIndex: number): void;
   setFavoriteBar(shown: boolean): void;
+  setFavoriteDock(dock: 'float' | 'header'): void;
+  setReplaySave(save: ReplaySave | null): void;
   setCursor(cursor: CursorMode): void;
   /** Saves a drawing's look under a name, replacing one of the same name. */
   saveTemplate(drawingId: string, name: string): boolean;
@@ -289,7 +298,7 @@ export interface WorkspaceState extends PersistedState {
 
 export const DEFAULT_SETTINGS: ChartSettings = {
   scale: 'normal', grid: true, watermark: false, sessionBreaks: false,
-  countdown: true, bidAsk: true, timezone: 'local', boxSize: 0,
+  countdown: true, bidAsk: true, bidAskBox: true, timezone: 'local', boxSize: 0,
 };
 
 export const MAIN_LIST = 'Main';
@@ -320,6 +329,8 @@ export function defaultPersisted(): PersistedState {
     magnet: false,
     favoriteTools: [],
     favoriteBar: true,
+    favoriteDock: 'float',
+    replaySave: null,
     cursor: 'cross',
     stayInDrawing: false,
     lockDrawings: false,
@@ -487,6 +498,8 @@ export function sanitizePersisted(input: LegacyState | undefined): PersistedStat
     magnet: Boolean(s.magnet),
     favoriteTools: [...new Set(list<FavoriteTool>(s.favoriteTools).filter(isFavoriteTool))],
     favoriteBar: s.favoriteBar !== false,
+    favoriteDock: s.favoriteDock === 'header' ? 'header' : 'float',
+    replaySave: sanitizeReplaySave(s.replaySave),
     cursor: CURSOR_MODES.includes(s.cursor as CursorMode) ? (s.cursor as CursorMode) : 'cross',
     stayInDrawing: Boolean(s.stayInDrawing),
     lockDrawings: Boolean(s.lockDrawings),
@@ -520,7 +533,7 @@ export function sanitizePersisted(input: LegacyState | undefined): PersistedStat
 const HISTORY = 100;
 
 export const PERSISTED_KEYS = [
-  'chart', 'multi', 'theme', 'chartTheme', 'removeLocked', 'favorites', 'magnet', 'favoriteTools', 'favoriteBar', 'cursor',
+  'chart', 'multi', 'theme', 'chartTheme', 'removeLocked', 'favorites', 'magnet', 'favoriteTools', 'favoriteBar', 'favoriteDock', 'replaySave', 'cursor',
   'stayInDrawing', 'lockDrawings', 'animations', 'drawingTemplates', 'toolStyles', 'activeLayoutId', 'activeWatchlist', 'watchColumns', 'collapsedSections', 'panels', 'practice', 'drawings', 'watchlists', 'layouts', 'alerts', 'alertLog', 'journal', 'scripts', 'ownerId',
 ] as const satisfies ReadonlyArray<keyof PersistedState>;
 
@@ -733,6 +746,8 @@ export const useWorkspace = create<WorkspaceState>()(
             return { favoriteTools: next };
           }),
         setFavoriteBar: (favoriteBar) => set({ favoriteBar }),
+        setFavoriteDock: (favoriteDock) => set({ favoriteDock }),
+        setReplaySave: (replaySave) => set({ replaySave }),
         setCursor: (cursor) => set({ cursor, tool: null }),
         saveTemplate: (drawingId, input) => {
           const drawing = symbolDrawings().find((d) => d.id === drawingId);

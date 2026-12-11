@@ -31,6 +31,9 @@ export function rMultiple(e: JournalEntry): number | null {
   return tradeMove(e, e.exit) / Math.abs(e.entry - e.stop);
 }
 
+/** Profit or loss in the quote currency: the move in the trade's favour times its size; null while open. */
+export const tradeProfit = (e: JournalEntry): number | null => (e.exit === null ? null : tradeMove(e, e.exit) * e.size);
+
 export interface JournalStats {
   trades: number;
   open: number;
@@ -41,6 +44,10 @@ export interface JournalStats {
   totalR: number;
   averageR: number | null;
   profitFactorR: number | null;
+  /** Money results, before costs, summed over closed trades in each trade's own quote currency. */
+  netProfit: number;
+  grossProfit: number;
+  grossLoss: number;
 }
 
 /** Results are counted in R so different markets and sizes can be compared. */
@@ -52,6 +59,7 @@ export function journalStats(entries: JournalEntry[]): JournalStats {
   const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
   const gained = sum(rs.filter((r) => r > 0));
   const lost = -sum(rs.filter((r) => r < 0));
+  const profits = closed.map((e) => tradeProfit(e) ?? 0);
   return {
     trades: closed.length,
     open: entries.length - closed.length,
@@ -61,6 +69,9 @@ export function journalStats(entries: JournalEntry[]): JournalStats {
     totalR: sum(rs),
     averageR: rs.length ? sum(rs) / rs.length : null,
     profitFactorR: lost ? gained / lost : null,
+    netProfit: sum(profits),
+    grossProfit: sum(profits.filter((p) => p > 0)),
+    grossLoss: -sum(profits.filter((p) => p < 0)),
   };
 }
 
@@ -72,10 +83,10 @@ export function journalToCsv(entries: JournalEntry[]): string {
     return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   const iso = (t: number | null) => (t === null ? null : new Date(t * 1000).toISOString());
-  const header = ['symbol', 'side', 'opened_utc', 'closed_utc', 'entry', 'stop', 'target', 'exit', 'size', 'r_multiple', 'setup', 'notes', 'source'];
+  const header = ['symbol', 'side', 'opened_utc', 'closed_utc', 'entry', 'stop', 'target', 'exit', 'size', 'profit_loss', 'r_multiple', 'setup', 'notes', 'source'];
   const rows = entries.map((e) => [
     e.symbol, e.side, iso(e.openedAt), iso(e.closedAt), e.entry, e.stop, e.target, e.exit, e.size,
-    rMultiple(e)?.toFixed(2) ?? null, e.setup, e.notes, e.source,
+    tradeProfit(e)?.toFixed(2) ?? null, rMultiple(e)?.toFixed(2) ?? null, e.setup, e.notes, e.source,
   ]);
   return [header, ...rows].map((r) => r.map(cell).join(',')).join('\n');
 }
