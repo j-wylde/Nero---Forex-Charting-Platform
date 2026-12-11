@@ -9,7 +9,7 @@ export interface Candle {
   volume: number;
 }
 
-export type ProviderId = 'binance' | 'deriv' | 'capital' | 'tickstream';
+export type ProviderId = 'binance' | 'deriv' | 'capital' | 'tickstream' | 'mt';
 
 export type Category =
   | 'forex' | 'metals' | 'indices' | 'commodities' | 'crypto' | 'stocks' | 'etfs'

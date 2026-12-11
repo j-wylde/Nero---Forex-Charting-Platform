@@ -7,6 +7,7 @@ export const BROKER_DOT: Record<ProviderId, string> = {
   deriv: 'bg-rose-500',
   capital: 'bg-sky-500',
   tickstream: 'bg-violet-500',
+  mt: 'bg-teal-500',
 };
 
 export const BROKER_TEXT: Record<ProviderId, string> = {
@@ -14,6 +15,7 @@ export const BROKER_TEXT: Record<ProviderId, string> = {
   deriv: 'text-rose-500',
   capital: 'text-sky-500',
   tickstream: 'text-violet-500',
+  mt: 'text-teal-500',
 };
 
 export function BrokerBadge({ source }: { source: ProviderId }) {

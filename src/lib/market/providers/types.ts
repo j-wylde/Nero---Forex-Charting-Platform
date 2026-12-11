@@ -52,6 +52,11 @@ export interface MarketDataProvider {
   windowedHistory?: boolean;
   /** Seconds that move a live price into the right trading day (see CandleResponse). */
   sessionShift?: number;
+  /**
+   * Like `sessionShift`, for brokers whose trading day differs from market to market
+   * or terminal to terminal. Wins over `sessionShift` when it gives a number.
+   */
+  sessionShiftFor?(code: string): number | undefined;
   /** Seconds the data lags the market on the configured plan, if it does. */
   delaySeconds?(): number;
   /** Only providers relayed through the server implement this. */

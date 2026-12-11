@@ -68,3 +68,14 @@ A public or paid product needs a **commercial display licence** for every asset 
 - Deriv: <https://developers.deriv.com/docs/intro/api-overview/>, <https://developers.deriv.com/llms/ticks-history.md>, <https://developers.deriv.com/llms/active-symbols.md>, <https://developers.deriv.com/docs/options/ws-public/>, <https://docs.deriv.com/tnc/business-partners-api-user.pdf>
 - Binance: <https://developers.binance.com/docs/binance-spot-api-docs/faqs/market_data_only>, <https://developers.binance.com/docs/binance-spot-api-docs/rest-api>, <https://data.binance.vision/Binance_Vision-Terms_of_Use.pdf>
 - Calendar: <https://github.com/apieverywhere/forex-calendar>
+
+## MetaTrader bridge (any MT4/MT5 broker, no broker API needed)
+
+Added 11 December 2026. Replaces the OANDA and Twelve Data plans, which the owner scrapped (OANDA does not accept Nigerian clients; Twelve Data's free tier is too limited). Nothing from those two was committed.
+
+- An Expert Advisor in the owner's own terminal (`mt-bridge/NeroBridge.mq5` / `.mq4`) POSTs prices to `/api/bridge/sync` and answers history requests via `/api/bridge/result`. MetaTrader can only make outbound requests, so the reply to each sync carries the work. Wire format and parsing: `src/lib/market/bridge/protocol.ts`; in-memory hub: `src/lib/market/server/bridgeHub.ts`; provider `mt`; ids `MT:<bridge>.<symbol>`.
+- Auth: shared secret `MT_BRIDGE_TOKEN` in header `X-Bridge-Token` (constant-time compare, lockout after 20 wrong tries per address per 15 minutes, 2 MB / 1 MB body caps). `/api/bridge/*` skips the site Basic-auth gate because a terminal cannot log in; `/api/market/*` data is still gated like the other keyed brokers.
+- Terminal closed means the chart reports it (`/api/market/status` lists `terminals`). No prices are stored or invented. Native timeframes M1 to D1; others are aggregated.
+- Server clock is converted to UTC (`auto`, `UTC`, `NY+7`, zone name); a guessed clock is flagged. Daily bars keep the broker's trading date.
+- Licensing: it is the account holder's own broker feed; do not redistribute (see `risks.md`).
+- **Tested:** `tests/bridge.test.ts` (protocol, clock, hub, provider, routes). **Not tested:** the two EAs have not been compiled or run in a real terminal; no UI for connection setup yet (status is in `/api/market/status` and the chart's source/state messages).

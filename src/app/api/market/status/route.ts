@@ -1,4 +1,5 @@
 import { keyedDataAllowed, PROVIDERS } from '@/lib/market/providers/registry';
+import { bridgeStatuses } from '@/lib/market/server/bridgeHub';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,5 +14,7 @@ export function GET() {
       blocked: p.requiresKey && p.isConfigured() && !keyedDataAllowed(),
       live: p.liveMode().kind,
     })),
+    // Terminals that have connected through the MetaTrader bridge, if any.
+    terminals: bridgeStatuses(),
   });
 }

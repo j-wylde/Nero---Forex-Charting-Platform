@@ -55,8 +55,16 @@ function recordFailure(address: string, now: number) {
   }
 }
 
+/**
+ * The MetaTrader Expert Advisor cannot answer a browser login. Its routes check a
+ * long secret token themselves (see lib/market/server/bridgeHub.ts) and serve
+ * no market data, only accept it, so they sit outside the site password.
+ */
+const BRIDGE_PREFIX = '/api/bridge/';
+
 export async function proxy(request: NextRequest) {
   const password = process.env.SITE_ACCESS_PASSWORD;
+  if (request.nextUrl.pathname.startsWith(BRIDGE_PREFIX)) return NextResponse.next({ request });
   if (password) {
     const address = callerAddress(request);
     const now = Date.now();

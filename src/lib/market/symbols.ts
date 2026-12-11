@@ -25,10 +25,11 @@ export const SOURCE_NAMES: Record<ProviderId, string> = {
   deriv: 'Deriv',
   capital: 'Capital.com',
   tickstream: 'Tick-stream',
+  mt: 'MetaTrader',
 };
 
 /** Which broker a plain ticker such as "XAUUSD" means, in order of preference. */
-export const SOURCE_ORDER: readonly ProviderId[] = ['binance', 'deriv', 'capital', 'tickstream'];
+export const SOURCE_ORDER: readonly ProviderId[] = ['binance', 'deriv', 'capital', 'tickstream', 'mt'];
 
 export const CATEGORY_LABELS: Record<Category, string> = {
   forex: 'Forex',

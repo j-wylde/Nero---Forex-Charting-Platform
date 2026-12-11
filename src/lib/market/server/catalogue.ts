@@ -7,6 +7,7 @@ import {
 } from '../symbols';
 import type { Category, ProviderId } from '../types';
 import { TtlCache } from './cache';
+import { bridgeMarkets } from './bridgeHub';
 import { capitalGet } from './capitalClient';
 
 /**
@@ -71,12 +72,31 @@ async function derivList(): Promise<MarketSymbol[]> {
   });
 }
 
-const LOADERS: Partial<Record<ProviderId, () => Promise<MarketSymbol[]>>> = { capital: capitalList, deriv: derivList };
+async function mtList(): Promise<MarketSymbol[]> {
+  const markets = bridgeMarkets();
+  if (!markets.length) {
+    throw new Error('No MetaTrader terminal has connected yet. Attach the NeroBridge Expert Advisor in your terminal (see mt-bridge/README.md).');
+  }
+  return markets;
+}
+
+const LOADERS: Partial<Record<ProviderId, () => Promise<MarketSymbol[]>>> = { capital: capitalList, deriv: derivList, mt: mtList };
 
 /** The broker's list, or null when it cannot be read at the moment. */
 async function brokerList(source: ProviderId): Promise<MarketSymbol[] | null> {
   const load = LOADERS[source];
   if (!load || !providerUsable(getProvider(source)!)) return null;
+  // A terminal's list is already in memory and changes as symbols are added to its Market Watch: never cached.
+  if (source === 'mt') {
+    try {
+      const markets = await load();
+      failures.delete(source);
+      return markets;
+    } catch (error) {
+      failures.set(source, { at: Date.now(), message: error instanceof Error ? error.message : 'No terminal connected' });
+      return null;
+    }
+  }
   const failed = failures.get(source);
   if (failed && Date.now() - failed.at < RETRY_AFTER_FAILURE) return null;
   try {

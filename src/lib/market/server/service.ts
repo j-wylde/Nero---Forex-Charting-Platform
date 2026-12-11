@@ -105,6 +105,8 @@ async function loadFrom(
     throw new MarketError('no_data', `${provider.label} returned no data for this market`);
   }
 
+  const shift = provider.sessionShiftFor?.(sourceSymbol) ?? provider.sessionShift;
+
   return {
     candles,
     source: provider.id,
@@ -116,8 +118,8 @@ async function loadFrom(
     live: provider.liveMode(),
     rejected: clean.rejected,
     ...(provider.delaySeconds?.() ? { delaySeconds: provider.delaySeconds() } : {}),
-    ...(provider.sessionShift && (timeframe.unit === 'D' || timeframe.unit === 'W' || timeframe.unit === 'M')
-      ? { sessionShift: provider.sessionShift }
+    ...(shift && (timeframe.unit === 'D' || timeframe.unit === 'W' || timeframe.unit === 'M')
+      ? { sessionShift: shift }
       : {}),
   };
 }

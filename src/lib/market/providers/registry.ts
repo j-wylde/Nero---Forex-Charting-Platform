@@ -3,10 +3,11 @@ import type { ProviderId } from '../types';
 import { binance } from './binance';
 import { capital } from './capital';
 import { deriv } from './deriv';
+import { mt } from './mt';
 import { tickstream } from './tickstream';
 import type { MarketDataProvider } from './types';
 
-export const PROVIDERS: readonly MarketDataProvider[] = [binance, deriv, capital, tickstream];
+export const PROVIDERS: readonly MarketDataProvider[] = [binance, deriv, capital, tickstream, mt];
 
 export function getProvider(id: ProviderId): MarketDataProvider | undefined {
   return PROVIDERS.find((p) => p.id === id);
@@ -29,6 +30,12 @@ export function unusableReason(p: MarketDataProvider): string {
       return 'Capital.com is not set up. Add CAPITAL_API_KEY, CAPITAL_IDENTIFIER and CAPITAL_API_PASSWORD to the server environment and restart.';
     }
     return 'Capital.com data is switched off on a public deployment until SITE_ACCESS_PASSWORD is set.';
+  }
+  if (p.id === 'mt') {
+    if (!p.isConfigured()) {
+      return 'The MetaTrader bridge is not set up. Set MT_BRIDGE_TOKEN (at least 16 characters) in the server environment, restart, then attach the NeroBridge Expert Advisor in your terminal. See mt-bridge/README.md.';
+    }
+    return 'MetaTrader data is switched off on a public deployment until SITE_ACCESS_PASSWORD is set.';
   }
   if (p.id === 'tickstream') {
     if (!p.isConfigured()) return 'Tick-stream is not set up. Add TICKSTREAM_API_KEY to the server environment and restart.';
