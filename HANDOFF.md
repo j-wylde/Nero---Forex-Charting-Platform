@@ -1,18 +1,21 @@
 # Handoff
 
-## Latest task: terminal fixes from owner screenshots (11 December 2026)
-**Done (typecheck, build and `npm test` pass: 621 tests incl. `tests/terminal-fixes.test.ts`):**
-1. Favourites toolbar can be dragged onto the top bar and docks there (`favoriteDock: 'float' | 'header'`, persisted + synced). Drag it down out of the header, or use the dock/float buttons. Files: `FavoriteToolbar.tsx`, `TopBar.tsx` (`id="topbar"`, `data-drop` highlight), `store/workspace.ts`, `lib/persistence/sync.ts`.
-2. Replay can be saved and resumed without saving the layout: "Save replay and exit" in the replay bar; "Resume saved" / "Discard" in the start picker. Stores symbol, timeframe, replay time, speed, practice trades and pending orders (`replaySave`, `lib/replay/save.ts`, `store/replay.ts`).
-3. Crosshair time label stays visible over empty space past the newest or before the oldest bar (own DOM label in `ChartController.updateGhost`).
-4. Intraday time labels in the current week read `Wed, 17:00` instead of `09 Dec, 17:00`; day tick marks use the weekday too. "Current week" is Monday to Sunday in the chart time zone and follows the replay clock while replaying (`ChartConfig.reference`, `chart/format.ts`). Daily and larger bars keep dates.
-5. Journal: closed time, size, profit/loss per trade, net/gross P/L totals, CSV `profit_loss` column. P/L = price move x size in the quote currency, before costs (same basis as the practice balance).
-6. Vertical line is drawn in every indicator pane (`DrawingLayer.paintVerticalLines`).
-7. Bid/Ask boxes in the chart header can be hidden (x on the boxes, or Chart settings > Scales: `bidAskBox`).
-8. TradingView logo on the chart is off (`attributionLogo: false`). The Lightweight Charts attribution stays on `/about` (account menu > About and licences) and `THIRD_PARTY_NOTICES.md`; keep it there to meet the Apache-2.0 notice.
+## Latest task: replay sessions, journal order, session analytics (12 December 2026)
+**Done (typecheck, build, `npm test` 634 pass, `npm run test:e2e` 84 steps pass):**
+1. Time labels: intraday `Fri 11 Dec '26  16:00` (two spaces), daily and up `Tue 22 Sep '26` (`chart/format.ts`). Replaces the "current week only" weekday logic; `ChartConfig.reference` and `inCurrentWeek` removed. Month names are fixed (some ICU builds say "Sept").
+2. Replay sessions replace the single save. `replaySessions` (workspace, persisted + synced, max 100) holds title, market, timeframe, start, time left at, speed, own capital, `since` (account reset), `missed` orders, open trade and pending orders. Closed trades live in the journal tagged `session`. The old `replaySave` is migrated into one session (`legacy-save`) in `sanitizePersisted`. Files: `lib/replay/sessions.ts`, `store/replay.ts` (`pick/start/save/resume(id)/exit`, `sessionId`, `title`, `missed`), `store/workspace.ts` (`saveReplaySession/renameReplaySession/deleteReplaySession`).
+   - Start picker has a title field and "Sessions (n)" (`components/replay/SessionsDialog.tsx`: Resume, Analytics, Rename, Delete with its trades). "Start..." or exit saves the current session first. A session is saved on trade/order changes, every 10 s, on hide/close, and with the Save button.
+   - Each session has its own balance (`accountBalance()`, `sessionProfit`), and Reset account restarts only that session (`since`). Legacy practiceProfit ignores session trades.
+3. Journal lists the entry saved last first (`recordedAt`, `newestFirst`), not by trade date. A selector filters by session (follows the session being replayed; "All trades" otherwise), a Session column shows in "All", and an Analytics button opens the breakdown.
+4. Analytics dashboard of the video (`lib/analytics/sessionStats.ts`, `monteCarlo.ts`, `components/analytics/*`): P&L curve, overview, winners and losers, four session radars, drawdown / potential profit / profitable RR box stats, P&L by time and day, time held scatter, trades by day, monthly calendar with weekly breakdown, percentage by month table, daily results by year, Monte Carlo. Plain SVG, no new dependency.
+   - Definitions: % = profit / balance before the trade; Average RR = planned reward:risk (needs stop and target); drawdown = worst move against the trade, potential profit = best move in favour, both % of entry; profitable RR = best move / initial risk. Sessions by open time in UTC (London 07-12, New York 12-17, else Other). Monte Carlo is a labelled simulation from win rate and average win/loss %.
+   - Trade high/low (`peak`/`trough`) are tracked while a replay trade is open. Going back in time into an open or reopened trade sets them to unknown (null), and those trades are left out of the three box stats. Trades saved before this change have no range.
 
-**Not tested in a browser:** toolbar dock/undock drag, the crosshair label position, vertical line in indicator panes, replay resume flow. Only unit tests, typecheck and build ran. `npm run test:e2e` not run.
-**Known limits:** vertical lines in indicator panes are display only (select and drag them in the price pane); hiding the bid/ask boxes uses the selected chart's settings; journal totals add trades of different quote currencies together.
+**Browser-tested (e2e):** the existing replay step, plus a new check that after a replay trade the session appears in "Sessions (1)", opens its Analytics (Total Trades, Monte Carlo present) and closes. **Not tested in a browser:** resuming a session visually, rename/delete, the journal session filter, layout of the dashboard on phones, a look-and-match comparison against the video (built from its frames, no audio).
+**Known limits:** closed practice trades are shared between the journal (2000 entries max) and sessions; deleting a session deletes its trades. Journal totals still add trades of different quote currencies. Subscription banners, "Sample Data" and the AI button in the video were not copied.
+
+## Previous task: terminal fixes from owner screenshots (11 December 2026)
+Committed as `1dcb2e5`. Items: favourites toolbar docks into the header (`favoriteDock`), crosshair label off-candle, journal P/L columns, vertical line in indicator panes, Bid/Ask box toggle, chart logo off (attribution stays on `/about`). Items 2 and 4 of that list (single-slot replay save, current-week weekday labels) are superseded by the section above.
 
 ## Previous task: MetaTrader bridge (11 December 2026)
 Owner asked for any MT4/MT5 broker (e.g. Exness) to be chartable without a broker API; OANDA and Twelve Data were scrapped (never committed).

@@ -19,15 +19,15 @@ export interface ReplaySave {
 }
 
 const MAX_TRADES = 500;
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const nullable = (v: unknown) => v === null || finite(v);
+export const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+export const nullable = (v: unknown) => v === null || finite(v);
 
-function isTrade(value: unknown): value is PracticeTrade {
+export function isTrade(value: unknown): value is PracticeTrade {
   const t = value as PracticeTrade;
   return isJournalEntry(t) && finite(t.openedSeen) && finite(t.armedFrom) && nullable(t.closedSeen);
 }
 
-function isOrder(value: unknown): value is PracticeOrder {
+export function isOrder(value: unknown): value is PracticeOrder {
   const o = value as PracticeOrder;
   return Boolean(
     o && typeof o.id === 'string' && findSymbol(o.symbol) && (o.side === 'long' || o.side === 'short') &&

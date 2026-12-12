@@ -4,9 +4,12 @@ import { Download, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { formatPrice } from '@/chart/format';
 import { download } from '@/lib/export';
-import { journalStats, journalToCsv, rMultiple, tradeMove, tradeProfit, type JournalEntry } from '@/lib/journal';
+import { journalStats, journalToCsv, newestFirst, rMultiple, tradeMove, tradeProfit, type JournalEntry } from '@/lib/journal';
+import { sessionProfit } from '@/lib/replay/sessions';
 import { findSymbol, tickerOf } from '@/lib/market/symbols';
 import { uid } from '@/lib/uid';
+import { AnalyticsDialog } from '@/components/analytics/AnalyticsDialog';
+import { useReplay } from '@/store/replay';
 import { activePane } from '@/store/runtime';
 import { useWorkspace } from '@/store/workspace';
 import { IconButton } from '@/components/ui/IconButton';
@@ -26,12 +29,21 @@ function blank(): JournalEntry {
 }
 
 export function JournalPanel() {
-  const entries = useWorkspace((s) => s.journal);
+  const all = useWorkspace((s) => s.journal);
+  const sessions = useWorkspace((s) => s.replaySessions);
   const practice = useWorkspace((s) => s.practice);
+  const activeId = useReplay((s) => s.sessionId);
+  // Until a choice is made the journal follows the session being replayed; otherwise it shows everything.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const view = chosen ?? activeId ?? 'all';
   const [editing, setEditing] = useState<JournalEntry | null>(null);
   const [account, setAccount] = useState(false);
+  const [analytics, setAnalytics] = useState<string | null>(null);
+  const session = sessions.find((x) => x.id === view);
+  const entries = view === 'all' ? all : view === 'none' ? all.filter((e) => e.session === undefined) : all.filter((e) => e.session === view);
   const stats = journalStats(entries);
-  const sorted = [...entries].sort((a, b) => b.openedAt - a.openedAt);
+  // The entry saved last comes first, whatever date the trade itself has: a replay of March still adds to the top.
+  const sorted = newestFirst(entries);
   const number = (v: number | null, suffix = '') => (v === null ? '—' : `${v.toFixed(2)}${suffix}`);
   const date = (t: number) => new Date(t * 1000).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: '2-digit' });
   const stamp = (t: number) => `${date(t)} ${new Date(t * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`;
@@ -50,22 +62,36 @@ export function JournalPanel() {
         {summary.map(([label, value, tone]) => (
           <span key={label}><span className="text-mute">{label} </span><span className={`font-semibold ${tone ?? ''}`}>{value}</span></span>
         ))}
-        <button type="button" className="btn !h-7" data-tip="Balance of the practice account used in Bar replay; reset it here"
-          onClick={() => setAccount(true)}>
-          Practice balance <span className="font-semibold">{money(practice.capital + practiceProfit(entries, practice.epoch))}</span>
-        </button>
+        <select aria-label="Show trades of" className="field !h-7 !w-56 cursor-pointer" value={view} onChange={(e) => setChosen(e.target.value)}>
+          <option value="all">All trades</option>
+          <option value="none">Manual and unsorted trades</option>
+          {sessions.map((x) => <option key={x.id} value={x.id}>Session: {x.title}</option>)}
+        </select>
+        {session && (
+          <button type="button" className="btn !h-7" data-tip="Breakdown of this replay session" onClick={() => setAnalytics(session.id)}>Analytics</button>
+        )}
+        {session && session.id !== activeId ? (
+          <span>
+            <span className="text-mute">Session balance </span>
+            <span className="font-semibold">{money(session.capital + sessionProfit(all, session))}</span>
+          </span>
+        ) : (
+          <button type="button" className="btn !h-7" data-tip="Balance of the practice account used in Bar replay; reset it here" onClick={() => setAccount(true)}>
+            Practice balance <span className="font-semibold">{money(session ? session.capital + sessionProfit(all, session) : practice.capital + practiceProfit(all, practice.epoch))}</span>
+          </button>
+        )}
         <button type="button" className="btn ml-auto !h-7" disabled={!entries.length}
           onClick={() => download(new Blob([journalToCsv(sorted)], { type: 'text/csv' }), 'trading-journal.csv')}>
           <Download size={13} /> CSV
         </button>
       </div>
       {!entries.length ? (
-        <p className="text-mute">No trades yet. Add one here, or close a practice trade in Bar replay and it is saved automatically.</p>
+        <p className="text-mute">No trades here yet. Add one here, or close a practice trade in Bar replay and it is saved automatically.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[62rem] text-left text-xs">
+          <table className="w-full min-w-[68rem] text-left text-xs">
             <thead className="text-mute">
-              <tr>{['Opened', 'Closed', 'Market', 'Side', 'Size', 'Entry', 'Stop', 'Target', 'Exit', 'Profit / loss', 'R', 'Setup', ''].map((h) => <th key={h} className="px-1.5 py-1 font-medium">{h}</th>)}</tr>
+              <tr>{['Opened', 'Closed', 'Market', ...(view === 'all' ? ['Session'] : []), 'Side', 'Size', 'Entry', 'Stop', 'Target', 'Exit', 'Profit / loss', 'R', 'Setup', ''].map((h) => <th key={h} className="px-1.5 py-1 font-medium">{h}</th>)}</tr>
             </thead>
             <tbody>
               {sorted.map((e) => {
@@ -80,6 +106,7 @@ export function JournalPanel() {
                     <td className="px-1.5 whitespace-nowrap">{stamp(e.openedAt)}</td>
                     <td className="px-1.5 whitespace-nowrap">{e.closedAt === null ? '—' : stamp(e.closedAt)}</td>
                     <td className="px-1.5" title={e.symbol}>{tickerOf(e.symbol)}{e.source === 'replay' && <span className="ml-1 text-mute">(practice)</span>}</td>
+                    {view === 'all' && <td className="max-w-40 truncate px-1.5 text-mute">{sessions.find((x) => x.id === e.session)?.title ?? '—'}</td>}
                     <td className={`px-1.5 ${e.side === 'long' ? 'text-up' : 'text-down'}`}>{e.side === 'long' ? 'Long' : 'Short'}</td>
                     <td className="px-1.5 tabular-nums">{e.size}</td>
                     <td className="px-1.5">{price(e.entry)}</td>
@@ -102,6 +129,7 @@ export function JournalPanel() {
           </table>
         </div>
       )}
+      {analytics && <AnalyticsDialog sessionId={analytics} onClose={() => setAnalytics(null)} />}
       {account && <PracticeAccountDialog onClose={() => setAccount(false)} />}
       {editing && <JournalDialog key={editing.id} entry={editing} onClose={() => setEditing(null)} />}
     </div>

@@ -45,8 +45,6 @@ export interface ChartConfig {
   animations: boolean;
   /** Price size of a pip; 0 where pips do not apply. */
   pip: number;
-  /** The moment "this week" is measured from, in seconds: the present, or the replay clock. */
-  reference?: () => number;
 }
 
 export interface LegendData {
@@ -149,7 +147,7 @@ export class ChartController {
       precision: () => this.config.precision,
       pip: () => this.config.pip,
       cursor: () => this.config.cursor,
-      formatTime: (time) => formatTime(time, this.config.timezone, this.daily, this.tf.unit === 's', this.reference),
+      formatTime: (time) => formatTime(time, this.config.timezone, this.daily, this.tf.unit === 's'),
       onContextMenu: (request) => events.onContextMenu(request),
       onZoomDone: () => events.onZoomDone(),
       onEdit: (id) => events.onEditDrawing(id),
@@ -453,10 +451,6 @@ export class ChartController {
     return this.config.cursor === 'cross' || this.aiming;
   }
 
-  private get reference(): number {
-    return this.config.reference?.() ?? Date.now() / 1000;
-  }
-
   /** Chart movement is smoothed unless switched off here or on the device. */
   private get motion() {
     return this.config.animations && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -504,9 +498,9 @@ export class ChartController {
       kineticScroll: { mouse: animate, touch: true },
       timeScale: {
         borderColor: c.border, timeVisible: !daily, secondsVisible: seconds, minBarSpacing: 0.15,
-        tickMarkFormatter: (time: Time, kind: number) => formatTick(time as number, kind, timezone, daily, this.reference),
+        tickMarkFormatter: (time: Time, kind: number) => formatTick(time as number, kind, timezone, daily),
       },
-      localization: { timeFormatter: (time: Time) => formatTime(time as number, timezone, daily, seconds, this.reference) },
+      localization: { timeFormatter: (time: Time) => formatTime(time as number, timezone, daily, seconds) },
     });
     this.chart.priceScale('right').applyOptions({
       mode: scale === 'log' ? PriceScaleMode.Logarithmic : scale === 'percent' ? PriceScaleMode.Percentage : PriceScaleMode.Normal,
@@ -1024,7 +1018,7 @@ export class ChartController {
       return;
     }
     const { timezone } = this.config;
-    g.textContent = formatTime(time, timezone, this.daily, this.tf.unit === 's', this.reference);
+    g.textContent = formatTime(time, timezone, this.daily, this.tf.unit === 's');
     g.style.display = 'flex';
     g.style.background = this.config.canvas?.crosshair ?? '#4c525e';
     const axis = this.chart.timeScale().height();

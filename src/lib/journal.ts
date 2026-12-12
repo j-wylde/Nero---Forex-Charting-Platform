@@ -18,7 +18,20 @@ export interface JournalEntry {
   source: 'manual' | 'replay';
   /** Practice account the trade belongs to; resetting the account starts a new one. */
   epoch?: number;
+  /** Replay session the trade was taken in. Manual entries and older practice trades have none. */
+  session?: string;
+  /** When the entry was first saved, in milliseconds. The journal lists newest first by this, not by trade date. */
+  recordedAt?: number;
+  /** Highest and lowest price reached while the trade was open; null when not known (e.g. after a rewind). */
+  peak?: number | null;
+  trough?: number | null;
+  /** Replay bookkeeping so the trade can be rewound after its session is resumed: opened seen, closed seen, armed from. */
+  seen?: [number, number | null, number];
 }
+
+/** Newest recorded first, whatever the date of the trade; entries without a record time keep their saved order. */
+export const newestFirst = (entries: JournalEntry[]): JournalEntry[] =>
+  entries.map((e, i) => [e, i] as const).sort(([a, i], [b, j]) => (b.recordedAt ?? 0) - (a.recordedAt ?? 0) || i - j).map(([e]) => e);
 
 export const isClosed = (e: JournalEntry): e is JournalEntry & { exit: number } => e.exit !== null;
 
@@ -100,6 +113,10 @@ export function isJournalEntry(value: unknown): value is JournalEntry {
       Number.isFinite(e.openedAt) && Number.isFinite(e.entry) && Number.isFinite(e.size) &&
       [e.closedAt, e.stop, e.target, e.exit].every(nullableNumber) &&
       (e.epoch === undefined || Number.isFinite(e.epoch)) &&
+      (e.session === undefined || typeof e.session === 'string') &&
+      (e.recordedAt === undefined || Number.isFinite(e.recordedAt)) &&
+      (e.peak === undefined || nullableNumber(e.peak)) && (e.trough === undefined || nullableNumber(e.trough)) &&
+      (e.seen === undefined || (Array.isArray(e.seen) && e.seen.length === 3 && Number.isFinite(e.seen[0]) && nullableNumber(e.seen[1]) && Number.isFinite(e.seen[2]))) &&
       typeof e.setup === 'string' && typeof e.notes === 'string',
   );
 }
