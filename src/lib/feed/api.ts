@@ -105,10 +105,6 @@ export async function fetchCalendarDay(day: string, signal?: AbortSignal): Promi
   return read(await fetch(`/api/market/calendar?${new URLSearchParams({ day })}`, { signal }));
 }
 
-/** Asks the server to read one past day from Forex Factory and save it. */
-export async function importCalendarDay(day: string): Promise<{ events: number }> {
-  return read(await fetch('/api/market/calendar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ day }) }));
-}
 
 export async function fetchNews(symbol: string, signal?: AbortSignal): Promise<NewsResponse> {
   return read(await fetch(`/api/market/news?${new URLSearchParams({ symbol })}`, { signal }));

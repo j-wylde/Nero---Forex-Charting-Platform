@@ -16,7 +16,7 @@ A charting terminal for forex, metals, indices, commodities, crypto, stocks and 
 - **40 drawing tools** (lines, parallel channel, Fibonacci, Gann fan, harmonic and Elliott patterns, positions, measure, brush, shapes, text and stickers) with a favourites toolbar, templates, right-click menu and keyboard shortcuts, plus drag, resize from every side and corner, lock, hide, copy/paste, magnet, undo/redo and an object tree. A movable toolbar appears on the selected drawing. Each tool remembers its own style. Lines, shapes and Fibonacci take aligned, formatted text. Rectangles and channels have an optional middle line. Long and short position tools stay pending until price reaches the entry, show their figures inside the box and move, widen and adjust stop and target independently. The remove button offers drawings, indicators or both.
 - **Chart controls:** date ranges (1D to All), go to date, time zone, percent, log and auto scale, a **+** beside the price scale to set an alert or draw a line at that price.
 - **Appearance:** candle body, border and wick colours, canvas colours, hollow bodies; the chart theme can differ from the interface theme.
-- **Economic calendar:** this week's events with grey, yellow and red impact marks, filtered by impact and currency.
+- **Economic calendar:** this week's events with grey, yellow and red impact marks, filtered by impact and currency. In replay it shows the replay day's events up to the replay time; past weeks load from JBlanked (key below) and are saved locally.
 - **Layouts:** 1, 2, 3, 4, 6 or 8 charts, each with its own market, interval and indicators; optional linked symbol, interval and crosshair; save, rename and duplicate.
 - **Watchlists:** several lists, drag to reorder, choose columns, sort, import, export, copy to share.
 - **Market screener:** scans a category on one interval and filters by price, change, volume, RSI, volatility, moving averages, MACD and a technical rating.
@@ -54,6 +54,15 @@ Open <http://localhost:3000>. With an empty `.env.local`, crypto (Binance) and f
 | Binance | Crypto, streamed | Nothing |
 | Deriv | 25 forex pairs, metals, 10 index contracts, BTC and ETH; streamed, bid/ask | Nothing |
 | Capital.com | Forex, metals, indices, commodities, crypto, shares; streamed, bid/ask | API key (below) |
+
+### Historical calendar (optional, for replay)
+
+Add your [JBlanked](https://www.jblanked.com/news/api/) key to `.env.local` and restart. Each past week is fetched once and kept in `.data/`.
+
+```bash
+JBLANKED_API_KEY=your-key
+# JBLANKED_CALENDAR_SOURCE=forex-factory   # or mql5, fxstreet
+```
 
 ### Capital.com setup
 
