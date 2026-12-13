@@ -65,7 +65,11 @@ async function fetchWeek(monday: number, now: number): Promise<void> {
   } catch {
     throw new MarketError('upstream', 'The JBlanked News API could not be reached');
   }
-  if (response.status === 401 || response.status === 403) throw new MarketError('forbidden', 'JBlanked refused the API key. Check JBLANKED_API_KEY and your credits');
+  if (response.status === 401 || response.status === 403) {
+    // The key can be valid and still refused: the account has no credits or free uses left. Pass on JBlanked's own words.
+    const said = (await response.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160);
+    throw new MarketError('forbidden', `JBlanked answered HTTP ${response.status}${said ? `: ${said}` : ''}. The key is read, so check the credits and free uses on your JBlanked profile (this request uses a credit)`);
+  }
   if (response.status === 429) throw new MarketError('rate_limited', 'JBlanked rate limit reached. Try again in a moment', 2);
   if (!response.ok) throw new MarketError('upstream', `The JBlanked News API answered HTTP ${response.status}`);
   const body = (await response.json().catch(() => null)) as unknown;
