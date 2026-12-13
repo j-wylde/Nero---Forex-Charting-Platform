@@ -1,6 +1,7 @@
 import 'server-only';
 import { parseCalendarFeed, type CalendarEvent, type CalendarResponse } from '@/lib/calendar/feed';
 import { MarketError } from '../types';
+import { saveToArchive } from './calendarArchive';
 
 const DEFAULT_URL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
 /** The publisher limits how often the export may be downloaded. */
@@ -27,6 +28,7 @@ async function download(now: number) {
   const events = parseCalendarFeed(await response.json().catch(() => null));
   if (!events.length) throw new MarketError('upstream', 'The calendar feed returned no readable events');
   saved = { events, fetchedAt: now };
+  await saveToArchive(events);
 }
 
 /** This week's economic events, read from the feed at most once an hour. */

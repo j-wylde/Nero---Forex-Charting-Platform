@@ -100,6 +100,11 @@ export async function fetchCalendar(signal?: AbortSignal): Promise<CalendarRespo
   return read(await fetch('/api/market/calendar', { signal }));
 }
 
+/** Saved events between two times (milliseconds), for replay of a past day. */
+export async function fetchCalendarRange(from: number, to: number, signal?: AbortSignal): Promise<CalendarResponse> {
+  return read(await fetch(`/api/market/calendar?${new URLSearchParams({ from: String(from), to: String(to) })}`, { signal }));
+}
+
 export async function fetchNews(symbol: string, signal?: AbortSignal): Promise<NewsResponse> {
   return read(await fetch(`/api/market/news?${new URLSearchParams({ symbol })}`, { signal }));
 }

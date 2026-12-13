@@ -20,6 +20,20 @@ export interface CalendarResponse {
   fetchedAt: number;
   /** The feed could not be refreshed, so these are the last events read. */
   stale: boolean;
+  /** Only in a date-range request: whether events were saved for every day of the range. */
+  covered?: boolean;
+}
+
+const DAY_MS = 86_400_000;
+/** UTC day key of a time in milliseconds, e.g. "2026-03-02". */
+export const dayKey = (time: number) => new Date(time).toISOString().slice(0, 10);
+
+/** Every UTC day from the first to the last event of a download: the days the feed spoke for. */
+export function coveredDays(events: CalendarEvent[]): string[] {
+  if (!events.length) return [];
+  const days: string[] = [];
+  for (let t = Math.floor(events[0].time / DAY_MS) * DAY_MS; t <= events[events.length - 1].time; t += DAY_MS) days.push(dayKey(t));
+  return days;
 }
 
 export const CALENDAR_SOURCE = { name: 'Forex Factory', url: 'https://www.forexfactory.com/calendar' };

@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import {
   CALENDAR_CURRENCIES, CALENDAR_SOURCE, currenciesFor, IMPACT_LABELS, IMPACTS, type CalendarEvent, type Impact,
 } from '@/lib/calendar/feed';
-import { fetchCalendar } from '@/lib/feed/api';
+import { fetchCalendar, fetchCalendarRange } from '@/lib/feed/api';
+import { useReplay } from '@/store/replay';
 import { useMarket } from '@/store/markets';
 import { safeStorage } from '@/store/storage';
 import { useWorkspace } from '@/store/workspace';
@@ -61,14 +62,20 @@ export function CalendarPanel() {
   const [filters, setFilters] = useState(savedFilters);
   const timezone = useWorkspace((s) => s.chart.settings.timezone);
   const market = useMarket(useWorkspace((s) => s.chart.symbol));
+  // While replaying, the calendar follows the replay clock instead of the real one.
+  const replaying = useReplay((s) => s.status === 'on');
+  const replayNow = useReplay((s) => s.now) * 1000;
+  const realNow = useNow(30_000);
+  const now = replaying ? replayNow : realNow;
+  // One fetch per replay day; the clock only filters what has happened by then.
+  const replayDay = Math.floor(replayNow / 86_400_000);
   const query = useQuery({
-    queryKey: ['calendar'],
-    queryFn: ({ signal }) => fetchCalendar(signal),
-    staleTime: 10 * 60_000,
-    refetchInterval: 10 * 60_000,
+    queryKey: replaying ? ['calendar', 'replay', replayDay] : ['calendar'],
+    queryFn: ({ signal }) => (replaying ? fetchCalendarRange((replayDay - 1) * 86_400_000, (replayDay + 1) * 86_400_000 - 1, signal) : fetchCalendar(signal)),
+    staleTime: replaying ? 60 * 60_000 : 10 * 60_000,
+    refetchInterval: replaying ? false : 10 * 60_000,
     retry: false,
   });
-  const now = useNow(30_000);
   const list = useRef<HTMLDivElement>(null);
 
   const change = (patch: Partial<Filters>) => {
@@ -82,12 +89,15 @@ export function CalendarPanel() {
   const own = currenciesFor(market);
   const wanted = filters.chartOnly ? own : filters.currencies;
   const everyCurrency = !filters.chartOnly && filters.currencies.length === CALENDAR_CURRENCIES.length;
-  const events = (query.data?.events ?? []).filter(
-    (e) => filters.impacts.includes(e.impact) && (everyCurrency || e.currency === 'All' || wanted.includes(e.currency)),
-  );
-
   const zone = timezone === 'local' ? undefined : timezone;
   const day = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: zone });
+  const replayLabel = day.format(replayNow);
+  // In replay only what has already happened on the replay day is shown, newest first. Nothing later leaks in.
+  const shown = (query.data?.events ?? []).filter((e) => !replaying || (e.time <= replayNow && day.format(e.time) === replayLabel));
+  const events = shown
+    .filter((e) => filters.impacts.includes(e.impact) && (everyCurrency || e.currency === 'All' || wanted.includes(e.currency)))
+    .sort((a, b) => (replaying ? b.time - a.time : a.time - b.time));
+
   const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: zone });
   const days: Array<{ label: string; events: CalendarEvent[] }> = [];
   for (const event of events) {
@@ -95,7 +105,7 @@ export function CalendarPanel() {
     if (days[days.length - 1]?.label !== label) days.push({ label, events: [] });
     days[days.length - 1].events.push(event);
   }
-  const next = events.find((e) => e.time >= now)?.id;
+  const next = replaying ? undefined : events.find((e) => e.time >= now)?.id;
 
   // Opens at the next event rather than at the start of the week.
   const loaded = Boolean(query.data);
@@ -143,14 +153,22 @@ export function CalendarPanel() {
       </div>
 
       <div ref={list} className="relative min-h-0 flex-1 overflow-y-auto">
-        {query.isPending && <p className="p-3 text-mute">Loading this week’s events…</p>}
+        {replaying && <p className="border-b border-line bg-raised px-3 py-1 text-[11px]">Replay: events up to {new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: zone }).format(replayNow)}. Later events stay hidden.</p>}
+        {query.isPending && <p className="p-3 text-mute">{replaying ? 'Loading saved events…' : 'Loading this week’s events…'}</p>}
         {query.isError && (
           <div role="alert" className="space-y-2 p-3">
             <p>{query.error.message}.</p>
             <button type="button" className="btn" disabled={query.isFetching} onClick={() => void query.refetch()}>Try again</button>
           </div>
         )}
-        {loaded && !events.length && <p className="p-3 text-mute">No events match these filters.</p>}
+        {replaying && loaded && query.data?.covered === false && (
+          <p role="status" className="p-3 text-mute">
+            No calendar data was saved for this day. The feed only covers the current week, so only weeks seen by this server since it started saving are available.
+          </p>
+        )}
+        {loaded && !events.length && (!replaying || query.data?.covered !== false) && (
+          <p className="p-3 text-mute">{replaying && !shown.length ? 'No events yet on this day at the replay time.' : 'No events match these filters.'}</p>
+        )}
         {days.map((d) => (
           <section key={d.label} aria-label={d.label}>
             <h3 className="sticky top-0 z-10 border-b border-line bg-raised px-3 py-1 text-[11px] font-semibold">{d.label}</h3>
@@ -158,7 +176,7 @@ export function CalendarPanel() {
               {d.events.map((e) => (
                 <li key={e.id} data-next={e.id === next || undefined} data-impact={e.impact}
                   className={`grid grid-cols-[2.6rem_2.2rem_1rem_1fr] items-start gap-x-1.5 border-b border-line/60 px-3 py-1.5 ${
-                    e.time < now ? 'opacity-55' : ''} ${e.id === next ? 'bg-accent-soft' : ''}`}>
+                    !replaying && e.time < now ? 'opacity-55' : ''} ${e.id === next ? 'bg-accent-soft' : ''}`}>
                   <time dateTime={new Date(e.time).toISOString()}>{clock.format(e.time)}</time>
                   <span className="font-semibold">{e.currency}</span>
                   <span className="pt-1"><ImpactMark impact={e.impact} /></span>
@@ -180,7 +198,7 @@ export function CalendarPanel() {
       <footer className="border-t border-line px-3 py-1.5 text-[11px] text-mute">
         {query.data?.stale && <p className="text-down">The feed could not be refreshed. Showing the last events read.</p>}
         <p>
-          This week, from <a className="underline" href={CALENDAR_SOURCE.url} target="_blank" rel="noreferrer">{CALENDAR_SOURCE.name}</a>.
+          {replaying ? 'Saved weeks' : 'This week'}, from <a className="underline" href={CALENDAR_SOURCE.url} target="_blank" rel="noreferrer">{CALENDAR_SOURCE.name}</a>.
           The feed has no actual results.
         </p>
       </footer>
