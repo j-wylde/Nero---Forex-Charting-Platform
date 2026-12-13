@@ -100,9 +100,14 @@ export async function fetchCalendar(signal?: AbortSignal): Promise<CalendarRespo
   return read(await fetch('/api/market/calendar', { signal }));
 }
 
-/** Saved events between two times (milliseconds), for replay of a past day. */
-export async function fetchCalendarRange(from: number, to: number, signal?: AbortSignal): Promise<CalendarResponse> {
-  return read(await fetch(`/api/market/calendar?${new URLSearchParams({ from: String(from), to: String(to) })}`, { signal }));
+/** Saved events around one UTC day ("2026-03-02"), for replay. */
+export async function fetchCalendarDay(day: string, signal?: AbortSignal): Promise<CalendarResponse> {
+  return read(await fetch(`/api/market/calendar?${new URLSearchParams({ day })}`, { signal }));
+}
+
+/** Asks the server to read one past day from Forex Factory and save it. */
+export async function importCalendarDay(day: string): Promise<{ events: number }> {
+  return read(await fetch('/api/market/calendar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ day }) }));
 }
 
 export async function fetchNews(symbol: string, signal?: AbortSignal): Promise<NewsResponse> {

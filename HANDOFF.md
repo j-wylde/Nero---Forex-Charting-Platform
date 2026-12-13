@@ -1,5 +1,9 @@
 # Handoff
 
+## Load a past day from the calendar panel (13 December 2026)
+Owner saw "No calendar data was saved for this day" in replay: expected, because nothing had been imported. The panel now has a button "Load <day> from Forex Factory" for such days. `POST /api/market/calendar {day}` (`lib/market/server/calendarImport.ts`) reads that one page from the server, at most one per 6 s, saves it with `saveDay`, and the panel refetches. `GET /api/market/calendar?day=YYYY-MM-DD` replaces the earlier from/to form and returns that day with its `covered` flag. `DISABLE_CALENDAR_IMPORT=1` turns the button's server side off (use on any public deployment). It stops at a block or bot check and shows the reason, with the saved-page fallback (`scripts/import-forexfactory.mjs --file`).
+**Tested:** typecheck, `npm test` 646, build, e2e 84 steps. **Not tested:** any real Forex Factory page or request; the button in a browser. The parser still follows the markup from memory, so if the load fails or events look wrong or mistimed, send a saved page of one day.
+
 ## Forex Factory history import (13 December 2026)
 Owner asked to scrape Forex Factory for past days. I cannot reach the site from my workspace (blocked), so **the parser has never seen a real page**: it follows the markup as I know it (`calendar__row`, `__time`, `__currency`, `__impact` with `icon--ff-impact-red|ora|yel|gra`, `__event-title`, `__actual/__forecast/__previous`) and is tested only on a hand-written fixture (`tests/forexfactory-parse.test.ts`).
 - `scripts/import-forexfactory.mjs --from 2026-03-01 --to 2026-03-31` (slow, one page at a time, stops at the first block or bot check, never tries to get around it) or `--file page.html --day 2026-03-02` for a page saved from the browser. `--utc-offset <minutes>` if the page clock is not UTC. Writes the same `.data/calendar-archive.json` the replay calendar reads. Parser: `scripts/lib/forexFactory.mjs`.

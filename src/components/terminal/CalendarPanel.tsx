@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   CALENDAR_CURRENCIES, CALENDAR_SOURCE, currenciesFor, IMPACT_LABELS, IMPACTS, type CalendarEvent, type Impact,
 } from '@/lib/calendar/feed';
-import { fetchCalendar, fetchCalendarRange } from '@/lib/feed/api';
+import { fetchCalendar, fetchCalendarDay, importCalendarDay } from '@/lib/feed/api';
 import { useReplay } from '@/store/replay';
 import { useMarket } from '@/store/markets';
 import { safeStorage } from '@/store/storage';
@@ -67,11 +67,12 @@ export function CalendarPanel() {
   const replayNow = useReplay((s) => s.now) * 1000;
   const realNow = useNow(30_000);
   const now = replaying ? replayNow : realNow;
+  const [importing, setImporting] = useState<{ busy: boolean; error: string }>({ busy: false, error: '' });
   // One fetch per replay day; the clock only filters what has happened by then.
-  const replayDay = Math.floor(replayNow / 86_400_000);
+  const replayDay = new Date(replayNow).toISOString().slice(0, 10);
   const query = useQuery({
     queryKey: replaying ? ['calendar', 'replay', replayDay] : ['calendar'],
-    queryFn: ({ signal }) => (replaying ? fetchCalendarRange((replayDay - 1) * 86_400_000, (replayDay + 1) * 86_400_000 - 1, signal) : fetchCalendar(signal)),
+    queryFn: ({ signal }) => (replaying ? fetchCalendarDay(replayDay, signal) : fetchCalendar(signal)),
     staleTime: replaying ? 60 * 60_000 : 10 * 60_000,
     refetchInterval: replaying ? false : 10 * 60_000,
     retry: false,
@@ -162,9 +163,20 @@ export function CalendarPanel() {
           </div>
         )}
         {replaying && loaded && query.data?.covered === false && (
-          <p role="status" className="p-3 text-mute">
-            No calendar data was saved for this day. The feed only covers the current week, so only weeks seen by this server since it started saving are available.
-          </p>
+          <div role="status" className="space-y-2 p-3 text-mute">
+            <p>No calendar data is saved for {replayDay}. The weekly feed only covers the current week.</p>
+            <button type="button" className="btn btn-primary" disabled={importing.busy}
+              onClick={() => {
+                setImporting({ busy: true, error: '' });
+                importCalendarDay(replayDay)
+                  .then(() => { setImporting({ busy: false, error: '' }); return query.refetch(); })
+                  .catch((e: Error) => setImporting({ busy: false, error: e.message }));
+              }}>
+              {importing.busy ? 'Loading…' : `Load ${replayDay} from Forex Factory`}
+            </button>
+            {importing.error && <p role="alert" className="text-down">{importing.error}</p>}
+            <p className="text-[11px]">Reads that one day from forexfactory.com once, for your own use, and saves it on this server.</p>
+          </div>
         )}
         {loaded && !events.length && (!replaying || query.data?.covered !== false) && (
           <p className="p-3 text-mute">{replaying && !shown.length ? 'No events yet on this day at the replay time.' : 'No events match these filters.'}</p>

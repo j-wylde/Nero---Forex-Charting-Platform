@@ -1,7 +1,7 @@
 import 'server-only';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { coveredDays, dayKey, type CalendarEvent } from '@/lib/calendar/feed';
+import { coveredDays, type CalendarEvent } from '@/lib/calendar/feed';
 
 /**
  * Every week the feed returns is kept, so a replay of a date from then on can show that day's
@@ -47,11 +47,25 @@ export async function saveToArchive(events: CalendarEvent[]): Promise<void> {
   }
 }
 
-/** Saved events between two times, and whether every UTC day of that range was covered. */
-export async function archiveRange(from: number, to: number): Promise<{ events: CalendarEvent[]; covered: boolean }> {
+const DAY = 86_400_000;
+/** Reach either side of a UTC day, so events of a day in any time zone are included. */
+const MARGIN = 14 * 3_600_000;
+
+/** Saved events around one UTC day ("YYYY-MM-DD"), and whether that day was saved. */
+export async function archiveDay(day: string): Promise<{ events: CalendarEvent[]; covered: boolean }> {
   const { events, days } = await readArchive();
-  const covered = new Set(days);
-  let ok = to >= from;
-  for (let t = Math.floor(from / 86_400_000) * 86_400_000; t <= to && ok; t += 86_400_000) if (!covered.has(dayKey(t))) ok = false;
-  return { events: events.filter((e) => e.time >= from && e.time <= to), covered: ok };
+  const start = Date.parse(`${day}T00:00:00Z`);
+  return { events: events.filter((e) => e.time >= start - MARGIN && e.time < start + DAY + MARGIN), covered: days.includes(day) };
+}
+
+/** Saves the events of one day read from a page, and marks that day as covered. */
+export async function saveDay(events: CalendarEvent[], day: string): Promise<void> {
+  const old = await readArchive();
+  const byId = new Map(old.events.map((e) => [e.id, e]));
+  for (const e of events) byId.set(e.id, { ...byId.get(e.id), ...e });
+  const merged = [...byId.values()].sort((a, b) => a.time - b.time).slice(-MAX_EVENTS);
+  await mkdir(path.dirname(file()), { recursive: true });
+  const temp = `${file()}.tmp`;
+  await writeFile(temp, JSON.stringify({ events: merged, days: [...new Set([...old.days, day])].sort() }));
+  await rename(temp, file());
 }
