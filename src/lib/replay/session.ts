@@ -20,9 +20,44 @@ export interface ReplayListener {
    * earliest bars instead. `now` is the new replay time, `firstBar` where history starts.
    */
   onShift?(now: number, firstBar: number): void;
+  /**
+   * The bar that is open at the replay time, built from finer bars that had closed by then.
+   * `candles` is the closed history followed by it. Not a closed bar: it must not settle trades.
+   */
+  onForming?(candle: Candle, candles: Candle[]): void;
   /** Exactly one new bar was revealed. */
   onUpdate(candle: Candle, candles: Candle[]): void;
   onInfo(info: FeedInfo): void;
+}
+
+/** Finer intervals a developing bar can be built from, finest first. */
+const BASE_IDS = ['1m', '5m', '15m', '1h', '4h', '1D'];
+/** Most finer bars worth loading to build one developing bar. */
+const MAX_BASE_BARS = 400;
+
+/** The finest interval that divides `tf` evenly into at most `MAX_BASE_BARS` bars, or null. */
+export function baseTimeframe(tf: Timeframe): Timeframe | null {
+  const seconds = timeframeSeconds(tf);
+  for (const id of BASE_IDS) {
+    const base = requireTimeframe(id);
+    const step = timeframeSeconds(base);
+    if (step < seconds && seconds % step === 0 && seconds / step <= MAX_BASE_BARS) return base;
+  }
+  return null;
+}
+
+/** Combines finer bars into one bar opening at `time`. */
+export function combineBars(time: number, bars: Candle[]): Candle | null {
+  if (!bars.length) return null;
+  let high = -Infinity;
+  let low = Infinity;
+  let volume = 0;
+  for (const b of bars) {
+    high = Math.max(high, b.high);
+    low = Math.min(low, b.low);
+    volume += b.volume ?? 0;
+  }
+  return { time, open: bars[0].open, high, low, close: bars[bars.length - 1].close, volume };
 }
 
 /** Number of bars that had fully closed by `now`. */
@@ -56,6 +91,10 @@ export class ReplaySession {
   /** Earliest clock time (seconds) at which a failed older page may be asked for again. */
   private olderRetryAt = 0;
   private disposed = false;
+  /** Finer bars of the bar being formed, loaded once per bar and revealed only up to the replay time. */
+  private base: { open: number; bars: Candle[] } | null = null;
+  private forming: Candle | null = null;
+  private formingToken = 0;
   readonly tf: Timeframe;
 
   constructor(
@@ -146,6 +185,7 @@ export class ReplaySession {
       }
       this.shown = -1;
       this.render();
+      void this.refreshForming();
       const count = closedCount(this.all, this.tf, this.now);
       this.listener.onInfo(
         count
@@ -236,11 +276,49 @@ export class ReplaySession {
     else this.listener.onReset(bars);
   }
 
+  /**
+   * Shows the bar open at the replay time, developing as finer bars close, like a live chart.
+   * It uses only finer bars that had closed by `now`, never the hidden rest of the bar.
+   */
+  private async refreshForming(): Promise<void> {
+    const token = ++this.formingToken;
+    const now = this.now;
+    const next = this.all[closedCount(this.all, this.tf, now)];
+    const base = baseTimeframe(this.tf);
+    const stale = () => this.disposed || token !== this.formingToken;
+    if (!next || !base || next.time > now) {
+      if (this.forming) this.listener.onReset(this.visible);
+      this.forming = null;
+      return;
+    }
+    try {
+      if (this.base?.open !== next.time) {
+        const end = nextBarTime(next.time, this.tf);
+        const response = await this.fetch({
+          symbol: this.symbol, timeframe: base.id, limit: Math.ceil(timeframeSeconds(this.tf) / timeframeSeconds(base)) + 2, before: end,
+        });
+        if (stale()) return;
+        this.base = { open: next.time, bars: response.candles.filter((c) => c.time >= next.time && c.time < end) };
+      }
+    } catch {
+      // Without finer bars the chart simply waits for the bar to close.
+      return;
+    }
+    if (stale() || !this.base) return;
+    const seen = this.base.bars.filter((c) => nextBarTime(c.time, base) <= now);
+    const candle = combineBars(next.time, seen);
+    const had = this.forming !== null;
+    this.forming = candle;
+    if (candle) this.listener.onForming?.(candle, [...this.visible, candle]);
+    else if (had) this.listener.onReset(this.visible);
+  }
+
   seek(now: number) {
     this.now = now;
     if (this.shown < 0) return;
     this.render();
-    void this.extend().then(() => !this.disposed && this.render()).catch(() => undefined);
+    void this.refreshForming();
+    void this.extend().then(() => { if (!this.disposed) { this.render(); void this.refreshForming(); } }).catch(() => undefined);
   }
 
   /** Replay time at which the next bar closes, or null at the end of history. */

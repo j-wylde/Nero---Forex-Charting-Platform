@@ -233,6 +233,8 @@ export function ChartPane({ index }: { index: number }) {
           show.onUpdate(candle, candles);
           useReplay.getState().settle(symbol, [candle], timeframeSeconds(requireTimeframe(timeframe)));
         },
+        // The open bar develops from finer bars; it is not closed, so it settles nothing.
+        onForming: (candle, candles) => show.onUpdate(candle, candles),
         onInfo: (info) => setPane(index, { feed: info }),
       });
       setPane(index, { replay: session });

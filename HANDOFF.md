@@ -1,5 +1,9 @@
 # Handoff
 
+## Replay: developing higher-timeframe bar (13 December 2026)
+Owner report: in a 6H + 3M replay the 6H bar only appeared once complete. Fix: `ReplaySession.refreshForming` (`lib/replay/session.ts`) shows the bar open at the replay time from the first moment, built from finer bars (`baseTimeframe`: finest of 1m/5m/15m/1h/4h/1D that divides the interval into at most 400 bars) that had **closed by the replay time**, so nothing hidden leaks. It reaches the chart through the new optional `ReplayListener.onForming` (ChartPane updates chart and scripts, and does not settle practice trades with it). Fetched once per bar, cached, and cleared when stepping back.
+Tested: `tests/replay-forming.test.ts` (3), full suite 637, build, e2e 84 steps. Not tested in a browser with two live panes. Limits: intervals with no finer interval that divides them (e.g. 1m) show closed bars only; the bar is as fine as the finest base bar (1m), not the lower chart's ticks; if the provider has no finer history the bar still appears only when closed. Indicators and scripts on the higher chart now include the developing bar, as on a live chart.
+
 ## Latest task: replay sessions, journal order, session analytics (12 December 2026)
 **Done (typecheck, build, `npm test` 634 pass, `npm run test:e2e` 84 steps pass):**
 1. Time labels: intraday `Fri 11 Dec '26  16:00` (two spaces), daily and up `Tue 22 Sep '26` (`chart/format.ts`). Replaces the "current week only" weekday logic; `ChartConfig.reference` and `inCurrentWeek` removed. Month names are fixed (some ICU builds say "Sept").
