@@ -1,5 +1,12 @@
 # Handoff
 
+## Forex Factory history import (13 December 2026)
+Owner asked to scrape Forex Factory for past days. I cannot reach the site from my workspace (blocked), so **the parser has never seen a real page**: it follows the markup as I know it (`calendar__row`, `__time`, `__currency`, `__impact` with `icon--ff-impact-red|ora|yel|gra`, `__event-title`, `__actual/__forecast/__previous`) and is tested only on a hand-written fixture (`tests/forexfactory-parse.test.ts`).
+- `scripts/import-forexfactory.mjs --from 2026-03-01 --to 2026-03-31` (slow, one page at a time, stops at the first block or bot check, never tries to get around it) or `--file page.html --day 2026-03-02` for a page saved from the browser. `--utc-offset <minutes>` if the page clock is not UTC. Writes the same `.data/calendar-archive.json` the replay calendar reads. Parser: `scripts/lib/forexFactory.mjs`.
+- Events now carry optional `actual`, shown in the panel only for events at or before the replay time. Archive merges keep an imported actual when the weekly feed repeats the event.
+- Forex Factory's terms restrict automated use: personal use only, do not redistribute or publish what it saves (`docs/risks.md`).
+**Next action:** owner runs one day, or saves one page and gives it to me, to confirm the selectors and the time zone (it requests `fftimezone=Etc/UTC` in a cookie, unverified). Check one known event (e.g. a Non-Farm Payrolls time) in the replay panel.
+
 ## Economic calendar follows the replay (13 December 2026)
 Owner asked for the day's news while replaying. Limit found: the only feed (Forex Factory weekly export) has the current week and no actual results, so a replay of an older date has no data. Owner chose "replay-aware now, history later".
 **Done:** while replaying, the Calendar panel uses the replay clock, shows only events of the replay day up to the replay time (newest first, later ones hidden), and says "No calendar data was saved for this day" for days with no saved week. The server saves every download to `.data/calendar-archive.json` (`CALENDAR_ARCHIVE_FILE` to move it, `DISABLE_CALENDAR_ARCHIVE=1` to stop; gitignored; hosts without a persistent disk lose it). `GET /api/market/calendar?from=&to=` (ms, max 8 days) reads it and returns `covered`. Files: `lib/market/server/calendarArchive.ts`, `route.ts`, `CalendarPanel.tsx`, `lib/calendar/feed.ts` (`coveredDays`).

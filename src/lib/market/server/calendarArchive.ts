@@ -34,7 +34,8 @@ export async function saveToArchive(events: CalendarEvent[]): Promise<void> {
     const old = await readArchive();
     const byId = new Map(old.events.map((e) => [e.id, e]));
     // A later download carries the latest forecast and previous values.
-    for (const e of events) byId.set(e.id, e);
+    // Keeps an imported actual result when the weekly feed repeats the event without one.
+    for (const e of events) byId.set(e.id, { ...byId.get(e.id), ...e });
     const merged = [...byId.values()].sort((a, b) => a.time - b.time).slice(-MAX_EVENTS);
     const days = [...new Set([...old.days, ...coveredDays(events)])].sort();
     await mkdir(path.dirname(file()), { recursive: true });

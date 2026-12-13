@@ -12,6 +12,8 @@ export interface CalendarEvent {
   impact: Impact;
   forecast: string;
   previous: string;
+  /** Published result. Only events imported from saved pages have one; the weekly feed has none. */
+  actual?: string;
 }
 
 export interface CalendarResponse {

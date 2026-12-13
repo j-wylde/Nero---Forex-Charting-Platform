@@ -182,9 +182,9 @@ export function CalendarPanel() {
                   <span className="pt-1"><ImpactMark impact={e.impact} /></span>
                   <span className="min-w-0">
                     <span className="block break-words">{e.title}</span>
-                    {(e.forecast || e.previous) && (
+                    {(e.forecast || e.previous || e.actual) && (
                       <span className="block text-[11px] text-mute">
-                        Forecast {e.forecast || '—'} · Previous {e.previous || '—'}
+                        {e.actual && <><b className="font-semibold text-ink">Actual {e.actual}</b> · </>}Forecast {e.forecast || '—'} · Previous {e.previous || '—'}
                       </span>
                     )}
                   </span>
