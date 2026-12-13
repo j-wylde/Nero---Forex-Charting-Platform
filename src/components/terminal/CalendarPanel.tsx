@@ -6,6 +6,7 @@ import {
   CALENDAR_CURRENCIES, CALENDAR_SOURCE, currenciesFor, IMPACT_LABELS, IMPACTS, type CalendarEvent, type Impact,
 } from '@/lib/calendar/feed';
 import { fetchCalendar, fetchCalendarDay } from '@/lib/feed/api';
+import { CalendarImportDialog } from './CalendarImportDialog';
 import { useReplay } from '@/store/replay';
 import { useMarket } from '@/store/markets';
 import { safeStorage } from '@/store/storage';
@@ -77,6 +78,7 @@ export function CalendarPanel() {
     retry: false,
   });
   const list = useRef<HTMLDivElement>(null);
+  const [importing, setImporting] = useState(false);
 
   const change = (patch: Partial<Filters>) => {
     const next = { ...filters, ...patch };
@@ -161,6 +163,12 @@ export function CalendarPanel() {
             <button type="button" className="btn" disabled={query.isFetching} onClick={() => void query.refetch()}>Try again</button>
           </div>
         )}
+        {replaying && loaded && query.data?.covered === false && (
+          <div className="space-y-2 p-3">
+            <p>No calendar history for this day. Import a calendar CSV to see past events while you replay.</p>
+            <button type="button" className="btn" onClick={() => setImporting(true)}>Import calendar CSV</button>
+          </div>
+        )}
         {loaded && !events.length && (!replaying || query.data?.covered !== false) && (
           <p className="p-3 text-mute">{replaying && !shown.length ? 'No events yet on this day at the replay time.' : 'No events match these filters.'}</p>
         )}
@@ -193,10 +201,12 @@ export function CalendarPanel() {
       <footer className="border-t border-line px-3 py-1.5 text-[11px] text-mute">
         {query.data?.stale && <p className="text-down">The feed could not be refreshed. Showing the last events read.</p>}
         <p>
-          {replaying ? 'Past weeks from JBlanked, this week' : 'This week'}, from <a className="underline" href={CALENDAR_SOURCE.url} target="_blank" rel="noreferrer">{CALENDAR_SOURCE.name}</a>.
-          {replaying ? ' Actual results come with past weeks only.' : ' This week’s feed has no actual results.'}
+          {replaying ? 'Past days from your imported history' : 'This week'}, from <a className="underline" href={CALENDAR_SOURCE.url} target="_blank" rel="noreferrer">{CALENDAR_SOURCE.name}</a>.
+          {replaying ? '' : ' This week’s feed has no actual results.'}{' '}
+          <button type="button" className="text-accent underline" onClick={() => setImporting(true)}>Import history (CSV)</button>
         </p>
       </footer>
+      {importing && <CalendarImportDialog onClose={() => setImporting(false)} />}
     </div>
   );
 }

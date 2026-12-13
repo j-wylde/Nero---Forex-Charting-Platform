@@ -16,7 +16,7 @@ A charting terminal for forex, metals, indices, commodities, crypto, stocks and 
 - **40 drawing tools** (lines, parallel channel, Fibonacci, Gann fan, harmonic and Elliott patterns, positions, measure, brush, shapes, text and stickers) with a favourites toolbar, templates, right-click menu and keyboard shortcuts, plus drag, resize from every side and corner, lock, hide, copy/paste, magnet, undo/redo and an object tree. A movable toolbar appears on the selected drawing. Each tool remembers its own style. Lines, shapes and Fibonacci take aligned, formatted text. Rectangles and channels have an optional middle line. Long and short position tools stay pending until price reaches the entry, show their figures inside the box and move, widen and adjust stop and target independently. The remove button offers drawings, indicators or both.
 - **Chart controls:** date ranges (1D to All), go to date, time zone, percent, log and auto scale, a **+** beside the price scale to set an alert or draw a line at that price.
 - **Appearance:** candle body, border and wick colours, canvas colours, hollow bodies; the chart theme can differ from the interface theme.
-- **Economic calendar:** this week's events with grey, yellow and red impact marks, filtered by impact and currency. In replay it shows the replay day's events up to the replay time; past weeks load from JBlanked (key below) and are saved locally.
+- **Economic calendar:** this week's events with grey, yellow and red impact marks, filtered by impact and currency. In replay it shows the replay day's events up to the replay time; past days come from a calendar CSV you import (below).
 - **Layouts:** 1, 2, 3, 4, 6 or 8 charts, each with its own market, interval and indicators; optional linked symbol, interval and crosshair; save, rename and duplicate.
 - **Watchlists:** several lists, drag to reorder, choose columns, sort, import, export, copy to share.
 - **Market screener:** scans a category on one interval and filters by price, change, volume, RSI, volatility, moving averages, MACD and a technical rating.
@@ -57,12 +57,11 @@ Open <http://localhost:3000>. With an empty `.env.local`, crypto (Binance) and f
 
 ### Historical calendar (optional, for replay)
 
-Add your [JBlanked](https://www.jblanked.com/news/api/) key to `.env.local` and restart. Each past week is fetched once and kept in `.data/`.
-
-```bash
-JBLANKED_API_KEY=your-key
-# JBLANKED_CALENDAR_SOURCE=forex-factory   # or mql5, fxstreet
-```
+The live feed only has the current week. To see past events while you replay, download a calendar CSV (for example the
+[Forex Factory news dump on Kaggle](https://www.kaggle.com/datasets/seyyedalimajedi/forexfactory-news-csv)), open the
+Calendar panel, choose **Import history (CSV)** and pick the file. The time zone of the clock times is found from the
+file's Non-Farm Payrolls rows, or you can choose it. The data is saved in `.data/calendar-history/` on your computer.
+Set `DISABLE_CALENDAR_IMPORT=1` on a shared host.
 
 ### Capital.com setup
 

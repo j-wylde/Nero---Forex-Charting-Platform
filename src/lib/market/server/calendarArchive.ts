@@ -57,15 +57,3 @@ export async function archiveDay(day: string): Promise<{ events: CalendarEvent[]
   const start = Date.parse(`${day}T00:00:00Z`);
   return { events: events.filter((e) => e.time >= start - MARGIN && e.time < start + DAY + MARGIN), covered: days.includes(day) };
 }
-
-/** Saves events read for a range of days and marks every one of those days as covered, even a day with no events. */
-export async function saveDays(events: CalendarEvent[], covered: string[]): Promise<void> {
-  const old = await readArchive();
-  const byId = new Map(old.events.map((e) => [e.id, e]));
-  for (const e of events) byId.set(e.id, { ...byId.get(e.id), ...e });
-  const merged = [...byId.values()].sort((a, b) => a.time - b.time).slice(-MAX_EVENTS);
-  await mkdir(path.dirname(file()), { recursive: true });
-  const temp = `${file()}.tmp`;
-  await writeFile(temp, JSON.stringify({ events: merged, days: [...new Set([...old.days, ...covered])].sort() }));
-  await rename(temp, file());
-}

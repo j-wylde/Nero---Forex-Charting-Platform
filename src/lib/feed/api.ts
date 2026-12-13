@@ -105,6 +105,16 @@ export async function fetchCalendarDay(day: string, signal?: AbortSignal): Promi
   return read(await fetch(`/api/market/calendar?${new URLSearchParams({ day })}`, { signal }));
 }
 
+export interface CalendarImportResult {
+  events: number; skipped: number; from: string; to: string; months: number; zone: string;
+  zoneSource: 'given' | 'detected' | 'assumed'; zoneNote?: string; withoutClock: number;
+}
+
+/** Sends a calendar CSV to the server, which saves it as the history the replay calendar reads. */
+export async function importCalendarCsv(file: File, timeZone: string): Promise<CalendarImportResult> {
+  const params = timeZone ? `?${new URLSearchParams({ timeZone })}` : '';
+  return read(await fetch(`/api/market/calendar/import${params}`, { method: 'POST', headers: { 'Content-Type': 'text/csv' }, body: file }));
+}
 
 export async function fetchNews(symbol: string, signal?: AbortSignal): Promise<NewsResponse> {
   return read(await fetch(`/api/market/news?${new URLSearchParams({ symbol })}`, { signal }));

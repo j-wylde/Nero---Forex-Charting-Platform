@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { coveredDays, type CalendarEvent } from '@/lib/calendar/feed';
-import { archiveDay, saveDays, saveToArchive } from '@/lib/market/server/calendarArchive';
+import { archiveDay, saveToArchive } from '@/lib/market/server/calendarArchive';
 
 const ev = (iso: string, title: string, forecast = ''): CalendarEvent => {
   const time = Date.parse(iso);
@@ -35,10 +35,8 @@ describe('calendar archive', () => {
     await saveToArchive(week);
     expect(await archiveDay('2026-02-10')).toEqual({ events: [], covered: false });
   });
-  it('saves imported days, with their actual, and a later weekly download keeps the actual', async () => {
-    await saveDays([{ ...ev('2026-03-02T13:30:00Z', 'NFP', '150K'), actual: '151K' }], ['2026-03-02', '2026-03-03']);
-    expect((await archiveDay('2026-03-02')).covered).toBe(true);
-    expect((await archiveDay('2026-03-03')).covered).toBe(true);
+  it('keeps an actual result when the weekly feed repeats the event without one', async () => {
+    await saveToArchive([{ ...ev('2026-03-02T13:30:00Z', 'NFP', '150K'), actual: '151K' }]);
     await saveToArchive([ev('2026-03-02T13:30:00Z', 'NFP', '150K')]);
     expect((await archiveDay('2026-03-02')).events[0].actual).toBe('151K');
   });

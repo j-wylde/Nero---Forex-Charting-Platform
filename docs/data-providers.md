@@ -45,7 +45,7 @@ Each broker's listing of a market is its own symbol (`DERIV:EURUSD`, `CAPITAL:EU
 - Gives title, currency, time, impact, forecast and previous for the current week. **No actual results.**
 - Reported limit of about 2 downloads per 5 minutes. The server downloads at most once an hour and keeps the last copy if a download fails.
 - A third-party project notes that Forex Factory's terms restrict automated use. Check them before any public or commercial use, or set `DISABLE_CALENDAR=1`.
-- **Past weeks (replay/backtest):** JBlanked News API, `https://www.jblanked.com/news/api/{source}/calendar/range/`, header `Authorization: Api-Key <key>`, key in `JBLANKED_API_KEY` (server only). Sources `forex-factory` (default), `mql5`, `fxstreet`. Includes actual, forecast, previous. 1 request per second; each request costs credits, so one week is fetched per request, requested with `timezone=UTC` (its default is GMT+2) and saved permanently in `.data/calendar-archive.json`. History depth is not documented. Follow the news providers' usage policies; do not redistribute what is saved.
+- **Past days (replay):** imported by the user from a CSV (such as the Kaggle Forex Factory news dump, 2007 to 2026), saved per month in `.data/calendar-history/`. Includes actual, forecast and previous. The clock times carry no zone, so the importer detects it from US Non-Farm Payrolls (08:30 New York) or takes the one the user picks. The dataset's licence and Forex Factory's terms: personal use, do not redistribute what is saved.
 - Colours: low grey, medium yellow, high red, holiday outlined grey. (Forex Factory's own site uses orange for medium.)
 - The format was taken from third-party descriptions; `check:providers` confirms it from your network.
 
