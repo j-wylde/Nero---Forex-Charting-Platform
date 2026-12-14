@@ -9,6 +9,10 @@ import type { Category, ProviderId } from '../types';
 import { TtlCache } from './cache';
 import { bridgeMarkets } from './bridgeHub';
 import { capitalGet } from './capitalClient';
+import { biquoteGet } from './biquoteClient';
+import { fastforexGet } from './fastforexClient';
+import { biquoteCategory, biquotePrecision, parseSymbols } from '../biquote/protocol';
+import { parseInstruments, parsePairs, type FastforexMarket } from '../fastforex/protocol';
 
 /**
  * Each broker's own list of markets, so that everything it offers can be found,
@@ -80,7 +84,44 @@ async function mtList(): Promise<MarketSymbol[]> {
   return markets;
 }
 
-const LOADERS: Partial<Record<ProviderId, () => Promise<MarketSymbol[]>>> = { capital: capitalList, deriv: derivList, mt: mtList };
+/** BiQuote's markets that are quoting now (its catalogue holds about 1,700, of which some 280 are live). */
+async function biquoteList(): Promise<MarketSymbol[]> {
+  const rows = parseSymbols(await biquoteGet('/api/symbols', { liveOnly: 'true' }));
+  return rows.flatMap((row) => {
+    if (!KEY.test(row.name)) return [];
+    const category = biquoteCategory(row.type, row.name);
+    return listing('biquote', row.name, {
+      ticker: row.name,
+      name: row.description || row.name,
+      category,
+      precision: biquotePrecision(category, row.name),
+      note: 'BiQuote’s feed comes from a MetaTrader broker (CFD pricing), not an exchange. Candles use the mid price.',
+    });
+  });
+}
+
+const FASTFOREX_NOTE = 'FastForex candles are built from the bid price and carry no volume.';
+
+/** Every FX pair FastForex quotes (Extra or Premium plan), plus metals where the plan allows them. */
+async function fastforexList(): Promise<MarketSymbol[]> {
+  const found: FastforexMarket[] = parsePairs(await fastforexGet('/fx/pairs'));
+  try {
+    found.push(...parseInstruments(await fastforexGet('/metals/instruments')));
+  } catch {
+    // Metals need the Premium plan: without it the built-in metals still list.
+  }
+  return found.flatMap((m) => {
+    if (!KEY.test(m.code)) return [];
+    return listing('fastforex', m.code, {
+      ticker: m.code, name: m.name, category: m.category,
+      precision: m.category === 'metals' ? 3 : /JPY$|HUF$|THB$/.test(m.code) ? 3 : 5, note: FASTFOREX_NOTE,
+    });
+  });
+}
+
+const LOADERS: Partial<Record<ProviderId, () => Promise<MarketSymbol[]>>> = {
+  capital: capitalList, deriv: derivList, mt: mtList, biquote: biquoteList, fastforex: fastforexList,
+};
 
 /** The broker's list, or null when it cannot be read at the moment. */
 async function brokerList(source: ProviderId): Promise<MarketSymbol[] | null> {

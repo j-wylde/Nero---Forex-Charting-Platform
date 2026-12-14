@@ -1,5 +1,20 @@
 # Handoff
 
+## Latest task: BiQuote and FastForex providers (14 December 2026)
+**Done and tested (local stand-ins only):** providers `biquote` (no key; candles, quotes, polled live stream, live market list) and `fastforex` (key `FASTFOREX_API_KEY`; bid/ask quotes, 1m/1h/1d candles, shared websocket, pair/metal lists). `tests/quote-feeds.test.ts` (22 tests), full suite 629 pass, typecheck, build. `.env.example` added; `check:providers` has BiQuote and FastForex sections.
+**Not tested:** neither service has been called live (sandbox cannot reach them). Unknowns: FastForex plan limits on the owner's key, BiQuote `dayDiffPercent` meaning, daily-bar day alignment, FastForex websocket message details beyond its docs, BiQuote symbol names beyond forex/XAUUSD. Not run: e2e. No UI changes beyond broker badge colours.
+**Next action:** owner copies `.env.example` to `.env.local`, adds the key, runs `npm run check:providers` and reports any FAIL lines.
+
+
+## Latest task: MetaTrader bridge (11 December 2026)
+Owner asked for any MT4/MT5 broker (e.g. Exness) to be chartable without a broker API; OANDA and Twelve Data were scrapped (never committed).
+
+**Done and tested:** protocol, hub, auth/limits, `/api/bridge/sync` + `/result`, provider `mt` (history, quotes, SSE stream), catalogue, status `terminals`, proxy exemption. `tests/bridge.test.ts` (29 tests), full suite 607 pass, typecheck and build pass, plus a smoke run of the built server with a curl stand-in EA (candles and quotes served; bad token 403; markets still need Basic auth).
+**Not tested:** `mt-bridge/NeroBridge.mq5` / `.mq4` have never been compiled or run in a real terminal. No UI for connection setup (needs the ui-consistency flow). Not run: e2e, `check:providers`.
+**Next action:** owner compiles the EA, sets `MT_BRIDGE_TOKEN`, attaches it, and reports compile errors or clock/symbol problems. Then: a "Connect MetaTrader" status/setup view, `check:providers` entry.
+Design notes: `docs/data-providers.md` (MetaTrader section), `mt-bridge/README.md`. Weekly/monthly are aggregated (UTC aligned). MT4 offset cannot be measured when the market is closed (falls back to UTC, flagged).
+
+
 ## Historical calendar from a CSV import (13 December 2026)
 JBlanked was dropped (it needed paid credits; its code is removed). Past economic calendar now comes from a CSV the owner imports, e.g. the Kaggle "ForexFactory_News.csv" (https://www.kaggle.com/datasets/seyyedalimajedi/forexfactory-news-csv, Jan 2007 to Nov 2026). The current week still comes from the Forex Factory weekly feed.
 - UI: calendar panel footer "Import history (CSV)" (also offered in replay when a day has no history) opens `CalendarImportDialog`: pick the file, optionally a time zone, Import. `POST /api/market/calendar/import?timeZone=` (body = the CSV text) parses and saves.
@@ -39,9 +54,3 @@ Tested: `tests/replay-forming.test.ts` (3), full suite 637, build, e2e 84 steps.
 Committed as `1dcb2e5`. Items: favourites toolbar docks into the header (`favoriteDock`), crosshair label off-candle, journal P/L columns, vertical line in indicator panes, Bid/Ask box toggle, chart logo off (attribution stays on `/about`). Items 2 and 4 of that list (single-slot replay save, current-week weekday labels) are superseded by the section above.
 
 ## Previous task: MetaTrader bridge (11 December 2026)
-Owner asked for any MT4/MT5 broker (e.g. Exness) to be chartable without a broker API; OANDA and Twelve Data were scrapped (never committed).
-
-**Done and tested:** protocol, hub, auth/limits, `/api/bridge/sync` + `/result`, provider `mt` (history, quotes, SSE stream), catalogue, status `terminals`, proxy exemption. `tests/bridge.test.ts` (29 tests), full suite 607 pass, typecheck and build pass, plus a smoke run of the built server with a curl stand-in EA (candles and quotes served; bad token 403; markets still need Basic auth).
-**Not tested:** `mt-bridge/NeroBridge.mq5` / `.mq4` have never been compiled or run in a real terminal. No UI for connection setup (needs the ui-consistency flow). Not run: e2e, `check:providers`.
-**Next action:** owner compiles the EA, sets `MT_BRIDGE_TOKEN`, attaches it, and reports compile errors or clock/symbol problems. Then: a "Connect MetaTrader" status/setup view, `check:providers` entry.
-Design notes: `docs/data-providers.md` (MetaTrader section), `mt-bridge/README.md`. Weekly/monthly are aggregated (UTC aligned). MT4 offset cannot be measured when the market is closed (falls back to UTC, flagged).

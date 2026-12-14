@@ -111,8 +111,8 @@ describe('symbols', () => {
       expect(s.id).toBe(`${s.source.toUpperCase()}:${s.ticker}`);
       expect(s.code, s.id).toBeTruthy();
     }
-    expect(listingsFor('XAUUSD').map((s) => [s.source, s.code])).toEqual([['deriv', 'frxXAUUSD'], ['capital', 'GOLD']]);
-    expect(listingsFor('BTCUSD').map((s) => s.source)).toEqual(['binance', 'deriv', 'capital']);
+    expect(listingsFor('XAUUSD').map((s) => [s.source, s.code])).toEqual([['deriv', 'frxXAUUSD'], ['capital', 'GOLD'], ['biquote', 'XAUUSD'], ['fastforex', 'XAUUSD']]);
+    expect(listingsFor('BTCUSD').map((s) => s.source)).toEqual(['binance', 'deriv', 'capital', 'biquote']);
   });
   it('reads a plain ticker saved earlier as its preferred broker', () => {
     expect(findSymbol('BTCUSD')!.id).toBe('BINANCE:BTCUSD');

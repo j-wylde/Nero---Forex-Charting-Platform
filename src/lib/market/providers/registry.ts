@@ -1,13 +1,15 @@
 import 'server-only';
 import type { ProviderId } from '../types';
 import { binance } from './binance';
+import { biquote } from './biquote';
 import { capital } from './capital';
 import { deriv } from './deriv';
+import { fastforex } from './fastforex';
 import { mt } from './mt';
 import { tickstream } from './tickstream';
 import type { MarketDataProvider } from './types';
 
-export const PROVIDERS: readonly MarketDataProvider[] = [binance, deriv, capital, tickstream, mt];
+export const PROVIDERS: readonly MarketDataProvider[] = [binance, deriv, capital, tickstream, mt, biquote, fastforex];
 
 export function getProvider(id: ProviderId): MarketDataProvider | undefined {
   return PROVIDERS.find((p) => p.id === id);
@@ -36,6 +38,10 @@ export function unusableReason(p: MarketDataProvider): string {
       return 'The MetaTrader bridge is not set up. Set MT_BRIDGE_TOKEN (at least 16 characters) in the server environment, restart, then attach the NeroBridge Expert Advisor in your terminal. See mt-bridge/README.md.';
     }
     return 'MetaTrader data is switched off on a public deployment until SITE_ACCESS_PASSWORD is set.';
+  }
+  if (p.id === 'fastforex') {
+    if (!p.isConfigured()) return 'FastForex is not set up. Add FASTFOREX_API_KEY to .env.local (see .env.example) and restart.';
+    return 'FastForex data is switched off on a public deployment until SITE_ACCESS_PASSWORD is set.';
   }
   if (p.id === 'tickstream') {
     if (!p.isConfigured()) return 'Tick-stream is not set up. Add TICKSTREAM_API_KEY to the server environment and restart.';
