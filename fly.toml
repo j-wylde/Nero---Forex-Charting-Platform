@@ -1,12 +1,13 @@
-# fly.toml app configuration file generated for chartingpips on 2026-12-02T02:36:45Z
+# fly.toml app configuration file generated for chartingpips on 2026-12-14T01:00:26Z
 #
 # See https://docs.fly.io/reference/configuration for information about how to use this file.
 #
 
 app = 'chartingpips'
-primary_region = 'jnb'
+primary_region = 'fra'
 
 [build]
+
   [build.args]
     NEXT_PUBLIC_SUPABASE_URL = 'https://hntacgboorojmxupgfuw.supabase.co'
     NEXT_PUBLIC_SUPABASE_ANON_KEY = 'sb_publishable_AAvxq8tZLO6tXK7Gp0aSpQ_RmgzAl-4'
@@ -14,7 +15,7 @@ primary_region = 'jnb'
 [http_service]
   internal_port = 3000
   force_https = true
-  auto_stop_machines = 'stop'
+  auto_stop_machines = true
   auto_start_machines = true
   min_machines_running = 0
   processes = ['app']
