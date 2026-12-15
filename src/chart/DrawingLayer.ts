@@ -11,7 +11,7 @@ import { drawShape, handlePoints, hitFill, hitShape, type Projection } from './d
 import { formatPrice } from './format';
 import type { ChartColors } from './theme';
 
-/** What a right click or long press was made on. */
+/** What a right click was made on. */
 export interface ContextRequest {
   clientX: number;
   clientY: number;
@@ -89,7 +89,6 @@ interface Ruler {
   done: boolean;
 }
 
-const LONG_PRESS = 550;
 const ERASER = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 28 28" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"><path d="M11.5 22L5 15.5 16.5 4l7.5 7.5L13.5 22z"/></svg>',
 )}") 6 18, pointer`;
@@ -116,11 +115,11 @@ export class DrawingLayer {
   private ruler: Ruler | null = null;
   private zoom: { from: number; to: number } | null = null;
   private erasing = false;
-  private press: { timer: ReturnType<typeof setTimeout>; at: Point } | null = null;
+  /** Kind of the last pointer that went down; a touch never opens the menu, not even through the browser's own long-press event. */
+  private lastPointer = '';
   /** Where the chart itself was pressed, and whether it is being dragged. */
   private panFrom: Point | null = null;
   private panning = false;
-  private longPressed = 0;
   private prices: ISeriesPrimitiveAxisView[] = [];
   private times: ISeriesPrimitiveAxisView[] = [];
 
@@ -138,7 +137,6 @@ export class DrawingLayer {
   }
 
   destroy() {
-    this.endPress();
     this.element.removeEventListener('pointerdown', this.down, true);
     this.element.removeEventListener('pointermove', this.move, true);
     this.element.removeEventListener('pointerleave', this.leave);
@@ -520,6 +518,7 @@ export class DrawingLayer {
   }
 
   private down = (event: PointerEvent) => {
+    this.lastPointer = event.pointerType;
     if (event.button !== 0) return;
     this.ctrl = event.ctrlKey || event.metaKey;
     const point = this.locate(event);
@@ -584,13 +583,11 @@ export class DrawingLayer {
       this.lockScroll(true);
       this.setCursor();
     } else this.panFrom = point;
-    if (event.pointerType === 'touch') this.startPress(event, point);
   };
 
   private move = (event: PointerEvent) => {
     this.ctrl = event.ctrlKey || event.metaKey;
     const point = this.locate(event);
-    if (this.press && (!point || Math.hypot(point.x - this.press.at.x, point.y - this.press.at.y) > 8)) this.endPress();
     if (!point) {
       if (!this.drag) this.leave();
       return;
@@ -684,8 +681,8 @@ export class DrawingLayer {
     const point = this.locate(event);
     if (!point) return;
     event.preventDefault();
-    // A long press already opened the menu; the browser's own event follows it.
-    if (Date.now() - this.longPressed < 900) return;
+    // Touching and holding the chart does nothing; the menu is for the right mouse button.
+    if (this.lastPointer === 'touch') return;
     if (this.state.tool) {
       // Right click ends a path, and otherwise puts the tool away.
       if (this.pending.length >= 2 && DRAWING_META[this.state.tool].mode === 'path') this.finish();
@@ -707,26 +704,6 @@ export class DrawingLayer {
       price: Math.round(anchor.price * factor) / factor,
       time: anchor.time,
     });
-  }
-
-  private startPress(event: PointerEvent, at: Point) {
-    this.endPress();
-    const { clientX, clientY } = event;
-    this.press = {
-      at,
-      timer: setTimeout(() => {
-        this.press = null;
-        this.longPressed = Date.now();
-        this.drag = null;
-        this.lockScroll(false);
-        this.open(clientX, clientY, at);
-      }, LONG_PRESS),
-    };
-  }
-
-  private endPress() {
-    if (this.press) clearTimeout(this.press.timer);
-    this.press = null;
   }
 
   private erase(point: Point, pointerType: string) {
@@ -758,7 +735,6 @@ export class DrawingLayer {
   }
 
   private up = (event: PointerEvent) => {
-    this.endPress();
     this.panFrom = null;
     if (this.panning) {
       this.panning = false;
@@ -835,7 +811,6 @@ export class DrawingLayer {
   };
 
   private cancel = () => {
-    this.endPress();
     this.erasing = false;
     this.zoom = null;
     this.brush = null;

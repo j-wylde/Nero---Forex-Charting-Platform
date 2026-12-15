@@ -495,6 +495,16 @@ for (const [name, viewport] of [['phone', { width: 390, height: 780 }], ['tablet
     await mobile.page.touchscreen.tap(box.x + box.width * 0.6, box.y + box.height * 0.35);
     assert.equal((await stored(mobile.page)).drawings['BINANCE:ETHUSD']?.length, 1);
   });
+  await step(`${name}: touching and holding the chart opens no menu`, async () => {
+    const box = await mobile.page.getByTestId('chart').boundingBox();
+    const at = { x: Math.round(box.x + box.width * 0.5), y: Math.round(box.y + box.height * 0.6) };
+    const cdp = await mobile.context.newCDPSession(mobile.page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+    await mobile.page.waitForTimeout(1200);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await mobile.page.waitForTimeout(300);
+    assert.equal(await mobile.page.getByRole('menu').count(), 0);
+  });
   await mobile.context.close();
 }
 

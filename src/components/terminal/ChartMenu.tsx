@@ -175,7 +175,7 @@ function Panel({ request }: { request: Request }) {
   );
 }
 
-/** The menu opened by right clicking, or long pressing, a chart. */
+/** The menu opened by right clicking a chart. Touching and holding does not open it. */
 export function ChartMenu() {
   const request = useRuntime((s) => s.chartMenu);
   const symbol = useWorkspace((s) => s.chart.symbol);

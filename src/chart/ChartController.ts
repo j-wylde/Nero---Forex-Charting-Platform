@@ -365,9 +365,25 @@ export class ChartController {
     if (!this.display.length) return;
     const range = this.chart.timeScale().getVisibleLogicalRange();
     const half = range ? (range.to - range.from) / 2 : DEFAULT_VISIBLE / 2;
-    const index = this.indexAt(time);
+    let index = this.indexAt(time);
+    // A time inside a bar belongs to that bar, not to the next one.
+    if (index > 0 && this.display[index].time > time && this.display[index - 1].time + timeframeSeconds(this.tf) > time) index -= 1;
     this.chart.timeScale().setVisibleLogicalRange({ from: index - half, to: index + half });
     this.chart.priceScale('right').applyOptions({ autoScale: true });
+  }
+
+  /**
+   * The time at the middle of the view, or null while the view follows the latest price. A timeframe change uses it to come back to the same place instead of the latest bars.
+   */
+  viewTime(): number | null {
+    const n = this.display.length;
+    const range = this.chart.timeScale().getVisibleLogicalRange();
+    // The view follows the latest price when its right edge is at the newest bar plus the usual margin
+    // (showRecent leaves 8 bars). A wide view centred on an older date also shows the newest bar, so
+    // the newest bar being on screen is not enough to tell.
+    if (!n || !range || (range.to >= n - 1 && range.to <= n + 12)) return null;
+    const middle = Math.min(n - 1, Math.max(0, Math.round((range.from + range.to) / 2)));
+    return this.display[middle].time;
   }
 
   get autoScale(): boolean {

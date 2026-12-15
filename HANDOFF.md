@@ -15,6 +15,12 @@ Owner asked for any MT4/MT5 broker (e.g. Exness) to be chartable without a broke
 Design notes: `docs/data-providers.md` (MetaTrader section), `mt-bridge/README.md`. Weekly/monthly are aggregated (UTC aligned). MT4 offset cannot be measured when the market is closed (falls back to UTC, flagged).
 
 
+## Mobile touch-and-hold, and keeping your place when the timeframe changes (15 December 2026)
+- Touching and holding the chart no longer opens the chart menu (the long-press timer in `DrawingLayer` is gone, and the browser's own long-press `contextmenu` is ignored after a touch). The menu still opens with the right mouse button.
+- Timeframe change while scrolled back: `ChartPane` remembers the time at the middle of the view (`ChartController.viewTime()`, null while the view follows the latest price: right edge at the newest bar plus up to 12 bars) and sets the existing date goal, which loads older bars if the new timeframe needs them and then centres on that time (`showAt`, which now picks the bar that contains the time). A range or date requested together with the change wins. A symbol change does not do this.
+- A far jump (e.g. daily at a date 5 years back to 1H) loads page by page, so the chart stays on the latest bars with "Loading older bars" until the date is covered.
+**Tested:** typecheck, unit tests, build, e2e 86 steps (new: Go to a date 10 days back, switch to 1H, screenshots `43b`/`43c` checked by eye: same date; mobile: a CDP touch-and-hold on the chart opens no menu). **Not tested:** real phone long-press (headless touch may not raise the browser's long-press event, so the new touch test was not shown to fail on the old code); real brokers.
+
 ## Historical calendar from a CSV import (13 December 2026)
 JBlanked was dropped (it needed paid credits; its code is removed). Past economic calendar now comes from a CSV the owner imports, e.g. the Kaggle "ForexFactory_News.csv" (https://www.kaggle.com/datasets/seyyedalimajedi/forexfactory-news-csv, Jan 2007 to Nov 2026). The current week still comes from the Forex Factory weekly feed.
 - UI: calendar panel footer "Import history (CSV)" (also offered in replay when a day has no history) opens `CalendarImportDialog`: pick the file, optionally a time zone, Import. `POST /api/market/calendar/import?timeZone=` (body = the CSV text) parses and saves.

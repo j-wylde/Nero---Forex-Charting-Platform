@@ -163,6 +163,20 @@ export function ChartPane({ index }: { index: number }) {
     useRuntime.getState().setPane(index, { goal: null });
   }, [goal, dataKey, info, symbol, timeframe, replaying, config.forexDay, index]);
 
+  // Changing the timeframe while scrolled back keeps the same place on the chart instead of jumping to the
+  // latest bars: the middle of the view is remembered here, before the new data replaces the old, and the
+  // goal above loads older bars if the new timeframe needs them and then centres on that time.
+  const left = useRef({ symbol, timeframe });
+  useEffect(() => {
+    const was = left.current;
+    left.current = { symbol, timeframe };
+    if (was.symbol !== symbol || was.timeframe === timeframe) return;
+    // A range or date asked for together with the change is the one to go to.
+    if (useRuntime.getState().panes[index]?.goal?.timeframe === timeframe) return;
+    const time = controller.current?.viewTime();
+    useRuntime.getState().setPane(index, { goal: time == null ? null : { kind: 'date', time, timeframe } });
+  }, [symbol, timeframe, index]);
+
   useEffect(() => controller.current?.setConfig(config), [config]);
   useEffect(() => controller.current?.setIndicators(indicators), [indicators]);
   useEffect(() => {
