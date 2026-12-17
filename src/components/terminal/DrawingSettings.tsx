@@ -15,6 +15,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { ColorOpacityField } from '@/components/ui/ColorPicker';
 import { Row, Select, Toggle } from '@/components/ui/Fields';
 import { IconButton } from '@/components/ui/IconButton';
+import { TemplateNameForm } from './TemplateNameForm';
 import { Menu } from '@/components/ui/Menu';
 import { VisibilityTab } from './VisibilityTab';
 
@@ -117,15 +118,9 @@ function Templates({ drawing }: { drawing: Drawing }) {
 
   if (name !== null) {
     return (
-      <form className="flex min-w-0 flex-1 gap-1" onSubmit={(e) => {
-        e.preventDefault();
-        if (saveTemplate(drawing.id, name)) setName(null);
-      }}>
-        <input autoFocus aria-label="Template name" placeholder="Template name" maxLength={40} required className="field min-w-0"
-          value={name} onChange={(e) => setName(e.target.value)} />
-        <button type="submit" className="btn btn-primary">Save</button>
-        <button type="button" className="btn" onClick={() => setName(null)}>Cancel</button>
-      </form>
+      <TemplateNameForm className="flex-1"
+        onSave={(value) => { const saved = saveTemplate(drawing.id, value); if (saved) setName(null); return saved; }}
+        onCancel={() => setName(null)} />
     );
   }
   return (

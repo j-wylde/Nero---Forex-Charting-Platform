@@ -15,6 +15,11 @@ Owner asked for any MT4/MT5 broker (e.g. Exness) to be chartable without a broke
 Design notes: `docs/data-providers.md` (MetaTrader section), `mt-bridge/README.md`. Weekly/monthly are aggregated (UTC aligned). MT4 offset cannot be measured when the market is closed (falls back to UTC, flagged).
 
 
+## Drawing template name on mobile (17 December 2026)
+- "Save drawing template as…" (menu) vanished on phones: `ui/Menu` closed on any window `resize`, and the keyboard opening resizes the window. It now closes only when the width changes.
+- Names typed in reverse ("LW" saved as "WL"): the keyboard's word suggestions rewrite the text while composing and a controlled input put the cursor back at the start. New `TemplateNameForm` (used by the menu and by the drawing settings dialog) uses an uncontrolled field with suggestions, auto-capitals and auto-correct off, and sits on its own line in the dialog (it was squeezed to a sliver).
+**Tested:** typecheck, unit tests, build, e2e 86 steps (new: window made shorter while the name field is open, the field stays and a name typed key by key keeps its order). **Not tested:** a real phone keyboard (the reverse-typing cause is from the video and the known keyboard behaviour, not reproduced here).
+
 ## Mobile touch-and-hold, and keeping your place when the timeframe changes (15 December 2026)
 - Touching and holding the chart no longer opens the chart menu (the long-press timer in `DrawingLayer` is gone, and the browser's own long-press `contextmenu` is ignored after a touch). The menu still opens with the right mouse button.
 - Timeframe change while scrolled back: `ChartPane` remembers the time at the middle of the view (`ChartController.viewTime()`, null while the view follows the latest price: right edge at the newest bar plus up to 12 bars) and sets the existing date goal, which loads older bars if the new timeframe needs them and then centres on that time (`showAt`, which now picks the bar that contains the time). A range or date requested together with the change wins. A symbol change does not do this.

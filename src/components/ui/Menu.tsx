@@ -43,11 +43,14 @@ export function Menu({ trigger, children, placement = 'below', width = 220 }: Pr
     const key = (e: KeyboardEvent) => e.key === 'Escape' && close();
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('keydown', key);
-    window.addEventListener('resize', close);
+    // A phone keyboard opening shrinks the window's height; only a change of width (rotating, resizing) closes the menu.
+    const width = window.innerWidth;
+    const resized = () => { if (window.innerWidth !== width) close(); };
+    window.addEventListener('resize', resized);
     return () => {
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('keydown', key);
-      window.removeEventListener('resize', close);
+      window.removeEventListener('resize', resized);
     };
   }, [open, close]);
 

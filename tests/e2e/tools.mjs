@@ -619,7 +619,15 @@ export async function drawingTools({ open, step: run, shot, stored, expectStatus
     await page.keyboard.press('Escape');
     await toolbar.getByRole('button', { name: 'Templates' }).click();
     await page.getByRole('button', { name: 'Save drawing template as…' }).click();
-    await page.getByRole('textbox', { name: 'Template name' }).fill('Green line');
+    // A phone keyboard shrinks the window's height; the name field must stay, and keys typed one by one stay in order.
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: size.width, height: size.height - 300 });
+    await page.waitForTimeout(300);
+    const field = page.getByRole('textbox', { name: 'Template name' });
+    assert.equal(await field.isVisible(), true, 'the name field closed when the window got shorter');
+    await field.pressSequentially('Green line');
+    assert.equal(await field.inputValue(), 'Green line');
+    await page.setViewportSize(size);
     await page.keyboard.press('Enter');
     assert.deepEqual((await stored(page)).drawingTemplates.map((t) => [t.name, t.type, t.style.color]), [['Green line', 'trend', '#089981']]);
     // A different look for the next line, then the template is chosen while the tool is held.

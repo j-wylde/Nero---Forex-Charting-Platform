@@ -6,6 +6,7 @@ import { DRAWING_META, type DrawingType } from '@/lib/drawings/model';
 import { useWorkspace } from '@/store/workspace';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu } from '@/components/ui/Menu';
+import { TemplateNameForm } from './TemplateNameForm';
 
 interface Props {
   type: DrawingType;
@@ -24,14 +25,12 @@ function Body({ type, drawingId, close }: { type: DrawingType; drawingId?: strin
 
   if (name !== null) {
     return (
-      <form className="flex items-center gap-1 px-2 py-1" onSubmit={(e) => {
-        e.preventDefault();
-        if (drawingId ? store.saveTemplate(drawingId, name) : store.saveToolTemplate(type, name)) close();
-      }}>
-        <input autoFocus aria-label="Template name" placeholder="Template name" maxLength={40} required className="field min-w-0 flex-1"
-          value={name} onChange={(e) => setName(e.target.value)} />
-        <button type="submit" className="btn btn-primary">Save</button>
-      </form>
+      <TemplateNameForm className="px-2 py-1"
+        onSave={(value) => {
+          const saved = drawingId ? store.saveTemplate(drawingId, value) : store.saveToolTemplate(type, value);
+          if (saved) close();
+          return saved;
+        }} />
     );
   }
   return (
