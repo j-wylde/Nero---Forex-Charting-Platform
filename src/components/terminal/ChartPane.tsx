@@ -20,6 +20,7 @@ import { paneDocument, useWorkspace } from '@/store/workspace';
 import { AlertOverlay } from './AlertOverlay';
 import { DrawingEditor } from './DrawingEditor';
 import { DrawingTemplatesMenu } from './DrawingTemplatesMenu';
+import { LatestButton } from './LatestButton';
 import { DRAWING_META } from '@/lib/drawings/model';
 import { Legend } from './Legend';
 import { PriceAxisAdd } from './PriceAxisAdd';
@@ -319,6 +320,7 @@ export function ChartPane({ index }: { index: number }) {
           <Eye size={14} strokeWidth={1.6} aria-hidden /> Indicators hidden
         </button>
       )}
+      <LatestButton pane={index} />
       <AlertOverlay view={controller} symbol={symbol} />
       <StatusOverlay pane={index} />
       {active && <DrawingEditor />}

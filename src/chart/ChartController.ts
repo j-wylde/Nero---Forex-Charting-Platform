@@ -94,6 +94,9 @@ const DEFAULT_VISIBLE = 140;
 const BAR_PIXELS: Partial<Record<ChartType, number>> = { kagi: 14, pnf: 16 };
 const ts = (time: number) => time as UTCTimestamp;
 
+/** Whether the view is away from the latest price, and the size of the scales around the chart. */
+export interface AwayState { away: boolean; right: number; bottom: number }
+
 export class ChartController {
   private chart: IChartApi;
   private config: ChartConfig;
@@ -185,6 +188,7 @@ export class ChartController {
     });
     this.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       if (range && range.from < 60 && this.raw.length) this.events.onNeedHistory();
+      this.tellAway();
     });
     this.clock = setInterval(() => this.updateCountdown(), 1000);
     this.applyOptions();
@@ -375,13 +379,46 @@ export class ChartController {
   /**
    * The time at the middle of the view, or null while the view follows the latest price. A timeframe change uses it to come back to the same place instead of the latest bars.
    */
+  /** Whether a view whose right edge is at logical position `to` has left the latest price behind. */
+  private isAway(to: number, n: number): boolean {
+    return !(to >= n - 1 && to <= n + 12);
+  }
+
+  private awayListeners = new Set<(state: AwayState) => void>();
+  private awayState: AwayState = { away: false, right: 0, bottom: 0 };
+
+  private tellAway() {
+    if (!this.awayListeners.size) return;
+    const n = this.display.length;
+    const range = this.chart.timeScale().getVisibleLogicalRange();
+    const next: AwayState = {
+      away: Boolean(n && range && this.isAway(range.to, n)),
+      right: this.chart.priceScale('right').width(),
+      bottom: this.chart.timeScale().height(),
+    };
+    const was = this.awayState;
+    if (was.away === next.away && was.right === next.right && was.bottom === next.bottom) return;
+    this.awayState = next;
+    for (const listener of this.awayListeners) listener(next);
+  }
+
+  /**
+   * Tells the listener whether the view has moved away from the latest price, with the size of the price
+   * and time scales so a button can sit just inside them. Returns the way to stop listening.
+   */
+  onAway(listener: (state: AwayState) => void): () => void {
+    this.awayListeners.add(listener);
+    this.tellAway();
+    return () => { this.awayListeners.delete(listener); };
+  }
+
   viewTime(): number | null {
     const n = this.display.length;
     const range = this.chart.timeScale().getVisibleLogicalRange();
     // The view follows the latest price when its right edge is at the newest bar plus the usual margin
     // (showRecent leaves 8 bars). A wide view centred on an older date also shows the newest bar, so
     // the newest bar being on screen is not enough to tell.
-    if (!n || !range || (range.to >= n - 1 && range.to <= n + 12)) return null;
+    if (!n || !range || !this.isAway(range.to, n)) return null;
     const middle = Math.min(n - 1, Math.max(0, Math.round((range.from + range.to) / 2)));
     return this.display[middle].time;
   }

@@ -15,6 +15,10 @@ Owner asked for any MT4/MT5 broker (e.g. Exness) to be chartable without a broke
 Design notes: `docs/data-providers.md` (MetaTrader section), `mt-bridge/README.md`. Weekly/monthly are aggregated (UTC aligned). MT4 offset cannot be measured when the market is closed (falls back to UTC, flagged).
 
 
+## Jump-to-latest button on the chart (18 December 2026)
+A `»` button (`LatestButton`, our own styling with the generic lucide chevrons icon) appears at the bottom right of a chart, just inside the price and time scales, when the view has left the latest price; one tap calls `showRecent()` and it hides again. `ChartController.onAway()` reports away/not-away and the scale sizes (away = right edge not at the newest bar plus up to 12 bars; same rule as `viewTime`). The "Latest bars (Alt+A)" button in the range bar is unchanged.
+**Tested:** typecheck, e2e 86 steps (new: button appears after scrolling back, click hides it; screenshot `43c` checked by eye). **Not tested:** on a real phone.
+
 ## Drawing template name on mobile (17 December 2026)
 - "Save drawing template as…" (menu) vanished on phones: `ui/Menu` closed on any window `resize`, and the keyboard opening resizes the window. It now closes only when the width changes.
 - Names typed in reverse ("LW" saved as "WL"): the keyboard's word suggestions rewrite the text while composing and a controlled input put the cursor back at the start. New `TemplateNameForm` (used by the menu and by the drawing settings dialog) uses an uncontrolled field with suggestions, auto-capitals and auto-correct off, and sits on its own line in the dialog (it was squeezed to a sliver).
