@@ -196,6 +196,7 @@ export class ChartController {
   }
 
   destroy() {
+    this.stopGlide();
     clearInterval(this.clock);
     if (this.throttle) clearTimeout(this.throttle);
     this.alerts.destroy();
@@ -443,7 +444,56 @@ export class ChartController {
     return low;
   }
 
+  private glide = 0;
+
+  private stopGlide() {
+    if (this.glide) cancelAnimationFrame(this.glide);
+    this.glide = 0;
+  }
+
+  /**
+   * Moves the view to the newest bar and keeps its zoom: a chart zoomed out all the way stays zoomed out,
+   * and the view slides there instead of jumping. Touching or scrolling the chart stops the slide.
+   * With motion turned off it moves at once.
+   */
+  scrollToLatest() {
+    const n = this.display.length;
+    const start = this.chart.timeScale().getVisibleLogicalRange();
+    if (!n || !start) return;
+    this.stopGlide();
+    this.chart.priceScale('right').applyOptions({ autoScale: true });
+    const width = start.to - start.from;
+    const target = () => {
+      const last = this.display.length;
+      return { from: last + 8 - width, to: last + 8 };
+    };
+    const reduced = document.documentElement.dataset.motion === 'off' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const distance = Math.abs(target().to - start.to);
+    if (reduced || distance < 1) { this.chart.timeScale().setVisibleLogicalRange(target()); return; }
+    // Longer trips take longer, up to about half a second.
+    const duration = Math.min(550, 260 + distance * 1.2);
+    const began = performance.now();
+    const stop = () => {
+      this.stopGlide();
+      this.container.removeEventListener('pointerdown', stop, true);
+      this.container.removeEventListener('wheel', stop, true);
+    };
+    this.container.addEventListener('pointerdown', stop, true);
+    this.container.addEventListener('wheel', stop, true);
+    const frame = (now: number) => {
+      const t = Math.min(1, (now - began) / duration);
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const end = target();
+      const from = start.from + (end.from - start.from) * eased;
+      this.chart.timeScale().setVisibleLogicalRange({ from, to: from + width });
+      if (t < 1) this.glide = requestAnimationFrame(frame);
+      else stop();
+    };
+    this.glide = requestAnimationFrame(frame);
+  }
+
   showRecent() {
+    this.stopGlide();
     const n = this.display.length;
     if (!n) return;
     const pixels = BAR_PIXELS[this.config.chartType] ?? 8;

@@ -16,8 +16,8 @@ Design notes: `docs/data-providers.md` (MetaTrader section), `mt-bridge/README.m
 
 
 ## Jump-to-latest button on the chart (18 December 2026)
-A `»` button (`LatestButton`, our own styling with the generic lucide chevrons icon) appears at the bottom right of a chart, just inside the price and time scales, when the view has left the latest price; one tap calls `showRecent()` and it hides again. `ChartController.onAway()` reports away/not-away and the scale sizes (away = right edge not at the newest bar plus up to 12 bars; same rule as `viewTime`). The "Latest bars (Alt+A)" button in the range bar is unchanged.
-**Tested:** typecheck, e2e 86 steps (new: button appears after scrolling back, click hides it; screenshot `43c` checked by eye). **Not tested:** on a real phone.
+A `»` button (`LatestButton`, our own styling with the generic lucide chevrons icon) appears at the bottom right of a chart, just inside the price and time scales, when the view has left the latest price; one tap calls `scrollToLatest()` and it hides again. `scrollToLatest()` keeps the current zoom (same visible bar count, so a fully zoomed-out chart stays zoomed out) and slides there with an eased `requestAnimationFrame` glide (about 0.26-0.55 s, longer for longer trips). Touching or scrolling the chart cancels the glide; it is instant when motion is off (`html[data-motion='off']`) or `prefers-reduced-motion`. `ChartController.onAway()` reports away/not-away and the scale sizes (away = right edge not at the newest bar plus up to 12 bars; same rule as `viewTime`). The "Latest bars (Alt+A)" button in the range bar is unchanged.
+**Tested:** typecheck, unit tests (677), build, e2e 86 steps (button appears after scrolling back, click hides it; screenshot `43d` checked by eye). **Not tested:** on a real phone; the feel of the glide needs the owner's judgement; a zoomed-out start was not asserted automatically.
 
 ## Drawing template name on mobile (17 December 2026)
 - "Save drawing template as…" (menu) vanished on phones: `ui/Menu` closed on any window `resize`, and the keyboard opening resizes the window. It now closes only when the width changes.
