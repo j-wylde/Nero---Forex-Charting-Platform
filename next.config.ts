@@ -53,6 +53,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // The calendar CSV import posts a file of many years (tens of MB). Without this, the proxy layer keeps only the first 10 MB.
+  experimental: { proxyClientMaxBodySize: '150mb' },
   reactStrictMode: true,
   poweredByHeader: false,
   // Bundling `ws` breaks its optional native helpers.

@@ -349,6 +349,17 @@ export async function newFeatures({ open, step: run, shot, stored, expectStatus,
     await page.getByRole('button', { name: 'Close trade' }).click();
     await page.getByRole('button', { name: 'Exit replay' }).click();
     await expectStatus(page, /Live · Binance/);
+    // The session was saved with its trade: it is listed, resumable, and has its own breakdown.
+    await page.getByRole('banner').getByRole('button', { name: 'Bar replay' }).click();
+    await page.getByRole('button', { name: /^Sessions \(1\)/ }).click();
+    const sessions = page.getByRole('dialog', { name: /Replay sessions/ });
+    await sessions.getByRole('button', { name: 'Resume' }).waitFor();
+    await sessions.getByRole('button', { name: 'Analytics' }).click();
+    await page.getByText('Total Trades').waitFor();
+    await page.getByText('Monte Carlo simulation').waitFor();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /^Exit replay/ }).click();
     // Leaving the replay leaves the panel as it was last chosen.
     assert.equal(await panel.count(), 0);
     await page.getByRole('navigation', { name: 'Side panels' }).getByRole('button', { name: 'Watchlist' }).click();

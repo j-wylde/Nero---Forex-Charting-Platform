@@ -50,10 +50,31 @@ export interface Ledger {
 
 export const MAX_ORDERS = 20;
 
-/** The journal's view of a trade, without the replay bookkeeping. */
+/**
+ * The journal's view of a trade. The replay times are kept as `seen` so a session can
+ * rebuild its trades on resume; the pending order a trade came from is not needed.
+ */
 export function toEntry(trade: PracticeTrade): JournalEntry {
-  const { openedSeen: _a, closedSeen: _b, armedFrom: _c, order: _d, ...entry } = trade;
-  return entry;
+  const { openedSeen, closedSeen, armedFrom, order: _order, ...entry } = trade;
+  return { ...entry, seen: [openedSeen, closedSeen, armedFrom] };
+}
+
+/** The reverse of `toEntry`, for resuming a session. Entries without replay times fall back to their own. */
+export function fromEntry(entry: JournalEntry): PracticeTrade {
+  const [openedSeen, closedSeen, armedFrom] = entry.seen ?? [entry.openedAt, entry.closedAt, entry.openedAt];
+  const { seen: _seen, ...rest } = entry;
+  return { ...rest, openedSeen, closedSeen, armedFrom };
+}
+
+/** Extremes are tracked only for trades followed from their entry; null or missing means unknown. */
+export const tracksExtremes = (t: Pick<JournalEntry, 'peak' | 'trough'>) => typeof t.peak === 'number' && typeof t.trough === 'number';
+
+/** Widens the price range a trade has been through. A trade whose range is unknown stays unknown. */
+export function withRange<T extends JournalEntry>(trade: T, high: number, low: number): T {
+  if (!tracksExtremes(trade)) return trade;
+  const peak = Math.max(trade.peak as number, high);
+  const trough = Math.min(trade.trough as number, low);
+  return peak === trade.peak && trough === trade.trough ? trade : { ...trade, peak, trough };
 }
 
 export const isOpen = (trade: PracticeTrade) => trade.exit === null;
@@ -108,6 +129,8 @@ export interface SettleResult extends Ledger {
   opened: PracticeTrade[];
   /** Trades closed by this call. */
   closed: PracticeTrade[];
+  /** Whether the open trade's price range widened, so the session should be saved again. */
+  ranged: boolean;
 }
 
 /**
@@ -122,6 +145,7 @@ export function settleLedger(
   let orders = ledger.orders;
   const opened: PracticeTrade[] = [];
   const closed: PracticeTrade[] = [];
+  let ranged = false;
 
   const close = (trade: PracticeTrade, fill: ExitFill, seen: number, at: number) => {
     const done: PracticeTrade = { ...trade, exit: fill.price, closedAt: at, closedSeen: seen };
@@ -135,8 +159,13 @@ export function settleLedger(
     const open = trades.find(isOpen);
     if (open) {
       if (open.symbol === symbol && bar.time >= open.armedFrom) {
-        const fill = checkExit(open, bar);
-        if (fill) close(open, fill, seen, bar.time);
+        const widened = withRange(open, bar.high, bar.low);
+        if (widened !== open) {
+          trades = trades.map((t) => (t.id === open.id ? widened : t));
+          ranged = true;
+        }
+        const fill = checkExit(widened, bar);
+        if (fill) close(widened, fill, seen, bar.time);
       }
       continue;
     }
@@ -146,7 +175,7 @@ export function settleLedger(
       if (price === null) continue;
       const trade: PracticeTrade = {
         id: uid(), symbol, side: order.side, size: order.size, stop: order.stop, target: order.target,
-        openedAt: bar.time, closedAt: null, entry: price, exit: null,
+        openedAt: bar.time, closedAt: null, entry: price, exit: null, peak: price, trough: price,
         setup: `Replay practice · ${order.side === 'long' ? 'buy' : 'sell'} ${order.kind}`, notes: '', source: 'replay', epoch,
         openedSeen: seen, closedSeen: null, armedFrom: seen, order,
       };
@@ -158,7 +187,7 @@ export function settleLedger(
       break;
     }
   }
-  return { trades, orders, opened, closed };
+  return { trades, orders, opened, closed, ranged };
 }
 
 export interface RewindResult extends Ledger {
@@ -183,11 +212,12 @@ export function rewindLedger(ledger: Ledger, to: number): RewindResult {
       dropped.push(trade);
       if (trade.order && trade.order.placedAt <= to) restored.push(trade.order);
     } else if (trade.closedSeen !== null && trade.closedSeen > to) {
-      const open: PracticeTrade = { ...trade, exit: null, closedAt: null, closedSeen: null };
+      // Its price range now includes bars that are no longer visible, so it is unknown.
+      const open: PracticeTrade = { ...trade, exit: null, closedAt: null, closedSeen: null, peak: null, trough: null };
       reopened.push(open);
       trades.push(open);
     } else {
-      trades.push(trade);
+      trades.push(trade.closedSeen === null && tracksExtremes(trade) ? { ...trade, peak: null, trough: null } : trade);
     }
   }
   const orders = [...restored, ...ledger.orders.filter((o) => o.placedAt <= to)]
@@ -200,7 +230,7 @@ export function rewindLedger(ledger: Ledger, to: number): RewindResult {
 export function practiceProfit(journal: JournalEntry[], epoch: number): number {
   let sum = 0;
   for (const e of journal) {
-    if (e.source === 'replay' && (e.epoch ?? 0) === epoch && e.exit !== null) sum += tradeMove(e, e.exit) * e.size;
+    if (e.source === 'replay' && e.session === undefined && (e.epoch ?? 0) === epoch && e.exit !== null) sum += tradeMove(e, e.exit) * e.size;
   }
   return sum;
 }

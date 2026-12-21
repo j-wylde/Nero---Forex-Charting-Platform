@@ -94,6 +94,9 @@ const DEFAULT_VISIBLE = 140;
 const BAR_PIXELS: Partial<Record<ChartType, number>> = { kagi: 14, pnf: 16 };
 const ts = (time: number) => time as UTCTimestamp;
 
+/** Whether the view is away from the latest price, and the size of the scales around the chart. */
+export interface AwayState { away: boolean; right: number; bottom: number }
+
 export class ChartController {
   private chart: IChartApi;
   private config: ChartConfig;
@@ -117,6 +120,8 @@ export class ChartController {
   private scriptSeries: Array<Array<ISeriesApi<SeriesType>>> = [];
   /** True while the pointer is over this chart and others mirror it. */
   private sharing = false;
+  /** Time label for the crosshair where there is no bar, which the library leaves blank. */
+  private ghost: HTMLDivElement;
   private throttle: ReturnType<typeof setTimeout> | null = null;
   private clock: ReturnType<typeof setInterval>;
   readonly drawings: DrawingLayer;
@@ -168,6 +173,14 @@ export class ChartController {
       onMove: (id, price) => events.onMoveAlert(id, price),
       onEdit: (id) => events.onEditAlert(id),
     });
+    this.ghost = document.createElement('div');
+    this.ghost.setAttribute('aria-hidden', 'true');
+    Object.assign(this.ghost.style, {
+      position: 'absolute', display: 'none', zIndex: '3', pointerEvents: 'none', whiteSpace: 'nowrap', color: '#ffffff',
+      font: '12px "IBM Plex Sans Variable", system-ui, sans-serif', padding: '0 8px', alignItems: 'center',
+    });
+    if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+    container.appendChild(this.ghost);
     this.chart.subscribeCrosshairMove(this.handleCrosshair);
     this.chart.subscribeClick((param) => {
       const bar = param.logical === undefined ? undefined : this.display[Math.round(param.logical)];
@@ -175,6 +188,7 @@ export class ChartController {
     });
     this.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       if (range && range.from < 60 && this.raw.length) this.events.onNeedHistory();
+      this.tellAway();
     });
     this.clock = setInterval(() => this.updateCountdown(), 1000);
     this.applyOptions();
@@ -182,10 +196,12 @@ export class ChartController {
   }
 
   destroy() {
+    this.stopGlide();
     clearInterval(this.clock);
     if (this.throttle) clearTimeout(this.throttle);
     this.alerts.destroy();
     this.drawings.destroy();
+    this.ghost.remove();
     this.chart.remove();
   }
 
@@ -354,9 +370,58 @@ export class ChartController {
     if (!this.display.length) return;
     const range = this.chart.timeScale().getVisibleLogicalRange();
     const half = range ? (range.to - range.from) / 2 : DEFAULT_VISIBLE / 2;
-    const index = this.indexAt(time);
+    let index = this.indexAt(time);
+    // A time inside a bar belongs to that bar, not to the next one.
+    if (index > 0 && this.display[index].time > time && this.display[index - 1].time + timeframeSeconds(this.tf) > time) index -= 1;
     this.chart.timeScale().setVisibleLogicalRange({ from: index - half, to: index + half });
     this.chart.priceScale('right').applyOptions({ autoScale: true });
+  }
+
+  /**
+   * The time at the middle of the view, or null while the view follows the latest price. A timeframe change uses it to come back to the same place instead of the latest bars.
+   */
+  /** Whether a view whose right edge is at logical position `to` has left the latest price behind. */
+  private isAway(to: number, n: number): boolean {
+    return !(to >= n - 1 && to <= n + 12);
+  }
+
+  private awayListeners = new Set<(state: AwayState) => void>();
+  private awayState: AwayState = { away: false, right: 0, bottom: 0 };
+
+  private tellAway() {
+    if (!this.awayListeners.size) return;
+    const n = this.display.length;
+    const range = this.chart.timeScale().getVisibleLogicalRange();
+    const next: AwayState = {
+      away: Boolean(n && range && this.isAway(range.to, n)),
+      right: this.chart.priceScale('right').width(),
+      bottom: this.chart.timeScale().height(),
+    };
+    const was = this.awayState;
+    if (was.away === next.away && was.right === next.right && was.bottom === next.bottom) return;
+    this.awayState = next;
+    for (const listener of this.awayListeners) listener(next);
+  }
+
+  /**
+   * Tells the listener whether the view has moved away from the latest price, with the size of the price
+   * and time scales so a button can sit just inside them. Returns the way to stop listening.
+   */
+  onAway(listener: (state: AwayState) => void): () => void {
+    this.awayListeners.add(listener);
+    this.tellAway();
+    return () => { this.awayListeners.delete(listener); };
+  }
+
+  viewTime(): number | null {
+    const n = this.display.length;
+    const range = this.chart.timeScale().getVisibleLogicalRange();
+    // The view follows the latest price when its right edge is at the newest bar plus the usual margin
+    // (showRecent leaves 8 bars). A wide view centred on an older date also shows the newest bar, so
+    // the newest bar being on screen is not enough to tell.
+    if (!n || !range || !this.isAway(range.to, n)) return null;
+    const middle = Math.min(n - 1, Math.max(0, Math.round((range.from + range.to) / 2)));
+    return this.display[middle].time;
   }
 
   get autoScale(): boolean {
@@ -379,7 +444,56 @@ export class ChartController {
     return low;
   }
 
+  private glide = 0;
+
+  private stopGlide() {
+    if (this.glide) cancelAnimationFrame(this.glide);
+    this.glide = 0;
+  }
+
+  /**
+   * Moves the view to the newest bar and keeps its zoom: a chart zoomed out all the way stays zoomed out,
+   * and the view slides there instead of jumping. Touching or scrolling the chart stops the slide.
+   * With motion turned off it moves at once.
+   */
+  scrollToLatest() {
+    const n = this.display.length;
+    const start = this.chart.timeScale().getVisibleLogicalRange();
+    if (!n || !start) return;
+    this.stopGlide();
+    this.chart.priceScale('right').applyOptions({ autoScale: true });
+    const width = start.to - start.from;
+    const target = () => {
+      const last = this.display.length;
+      return { from: last + 8 - width, to: last + 8 };
+    };
+    const reduced = document.documentElement.dataset.motion === 'off' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const distance = Math.abs(target().to - start.to);
+    if (reduced || distance < 1) { this.chart.timeScale().setVisibleLogicalRange(target()); return; }
+    // Longer trips take longer, up to about half a second.
+    const duration = Math.min(550, 260 + distance * 1.2);
+    const began = performance.now();
+    const stop = () => {
+      this.stopGlide();
+      this.container.removeEventListener('pointerdown', stop, true);
+      this.container.removeEventListener('wheel', stop, true);
+    };
+    this.container.addEventListener('pointerdown', stop, true);
+    this.container.addEventListener('wheel', stop, true);
+    const frame = (now: number) => {
+      const t = Math.min(1, (now - began) / duration);
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const end = target();
+      const from = start.from + (end.from - start.from) * eased;
+      this.chart.timeScale().setVisibleLogicalRange({ from, to: from + width });
+      if (t < 1) this.glide = requestAnimationFrame(frame);
+      else stop();
+    };
+    this.glide = requestAnimationFrame(frame);
+  }
+
   showRecent() {
+    this.stopGlide();
     const n = this.display.length;
     if (!n) return;
     const pixels = BAR_PIXELS[this.config.chartType] ?? 8;
@@ -469,7 +583,8 @@ export class ChartController {
       layout: {
         background: { color: c.background }, textColor: c.text, fontSize: 12,
         fontFamily: '"IBM Plex Sans Variable", system-ui, sans-serif',
-        attributionLogo: true,
+        // The on-chart logo is off by request. The licence attribution lives on /about.
+        attributionLogo: false,
         panes: { separatorColor: '#000000', separatorHoverColor: withAlpha(c.accent, 0.25) },
       },
       grid: {
@@ -522,6 +637,11 @@ export class ChartController {
     this.overlay.labels = { price: this.drawings.priceLabels, time: this.drawings.timeLabels };
     this.main.attachPrimitive(this.overlay);
     this.createScripts(this.createIndicators());
+    // Vertical lines continue through every indicator pane.
+    this.chart.panes().forEach((pane, i) => {
+      const holder = i > 0 ? pane.getSeries()[0] : undefined;
+      holder?.attachPrimitive(new CanvasLayer((ctx, width, height) => this.drawings.paintVerticalLines(ctx, width, height), 'bottom'));
+    });
     this.setAllData();
     this.fillScripts();
     this.alerts.attach();
@@ -985,7 +1105,34 @@ export class ChartController {
     this.overlay.refresh();
   }
 
+  /**
+   * Over the empty space past the newest bar (or before the oldest) the library draws
+   * no time label, so one is drawn here from the bar spacing, like the one over a bar.
+   */
+  private updateGhost(param: MouseEventParams) {
+    const g = this.ghost;
+    const index = param.logical === undefined ? null : Math.round(param.logical);
+    const n = this.display.length;
+    const empty = param.point && param.time === undefined && index !== null && n > 0 && this.crosshairVisible;
+    const step = timeframeSeconds(this.tf);
+    const time = !empty || index === null ? null : index < 0 ? this.display[0].time + index * step : this.timeAt(index);
+    if (time === null || !param.point) {
+      g.style.display = 'none';
+      return;
+    }
+    const { timezone } = this.config;
+    g.textContent = formatTime(time, timezone, this.daily, this.tf.unit === 's');
+    g.style.display = 'flex';
+    g.style.background = this.config.canvas?.crosshair ?? '#4c525e';
+    const axis = this.chart.timeScale().height();
+    const plot = this.container.clientWidth - this.chart.priceScale('right').width();
+    g.style.height = `${axis}px`;
+    g.style.top = `${this.container.clientHeight - axis}px`;
+    g.style.left = `${Math.max(0, Math.min(param.point.x - g.offsetWidth / 2, plot - g.offsetWidth))}px`;
+  }
+
   private handleCrosshair = (param: MouseEventParams) => {
+    this.updateGhost(param);
     const index = param.logical === undefined || !param.point ? null : Math.round(param.logical);
     // Only real pointer movement is shared, so synced charts cannot echo each other.
     if (param.sourceEvent && index !== null) {

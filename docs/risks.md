@@ -5,7 +5,7 @@
 | **Redistribution rights** | Free keys do not allow showing data to other users. Blocks public launch, community charts and embeds with live data | Keep personal deployments password protected; sign commercial licences before launch |
 | **Forex data access** | Depends on Deriv's public websocket and the owner's Capital.com account. Either can change or refuse access | Run `check:providers`; two independent brokers; paid vendor if the product goes public |
 | **Trading-capable API key** | A leaked Capital.com key and password could be used to trade | Demo key, server only, never committed, site password in production |
-| **Calendar feed** | Unofficial dependency, rate limited, terms restrict automated use, no results | Hourly cache, can be disabled; licensed calendar before public use |
+| **Calendar feed** | Unofficial dependency, rate limited, terms restrict automated use, no results for the current week. Past days come from a user-imported CSV of unclear licence | Hourly cache, can be disabled; import is local and can be turned off; licensed calendar before public use |
 | **Live data reliability** | Free sources have no service guarantee; hosts may be region blocked or change endpoints | Status label, reconnect, choice of broker; a licensed vendor for production |
 | **Forex has no central market** | Prices, highs, lows and volume differ between providers and from TradingView | Show the source; never mix sources in one series |
 | **History depth** | Varies by vendor, asset and interval; limits backtests and replay | Show where history ends; store licensed history server side later |

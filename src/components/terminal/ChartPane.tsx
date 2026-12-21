@@ -20,6 +20,7 @@ import { paneDocument, useWorkspace } from '@/store/workspace';
 import { AlertOverlay } from './AlertOverlay';
 import { DrawingEditor } from './DrawingEditor';
 import { DrawingTemplatesMenu } from './DrawingTemplatesMenu';
+import { LatestButton } from './LatestButton';
 import { DRAWING_META } from '@/lib/drawings/model';
 import { Legend } from './Legend';
 import { PriceAxisAdd } from './PriceAxisAdd';
@@ -163,6 +164,20 @@ export function ChartPane({ index }: { index: number }) {
     useRuntime.getState().setPane(index, { goal: null });
   }, [goal, dataKey, info, symbol, timeframe, replaying, config.forexDay, index]);
 
+  // Changing the timeframe while scrolled back keeps the same place on the chart instead of jumping to the
+  // latest bars: the middle of the view is remembered here, before the new data replaces the old, and the
+  // goal above loads older bars if the new timeframe needs them and then centres on that time.
+  const left = useRef({ symbol, timeframe });
+  useEffect(() => {
+    const was = left.current;
+    left.current = { symbol, timeframe };
+    if (was.symbol !== symbol || was.timeframe === timeframe) return;
+    // A range or date asked for together with the change is the one to go to.
+    if (useRuntime.getState().panes[index]?.goal?.timeframe === timeframe) return;
+    const time = controller.current?.viewTime();
+    useRuntime.getState().setPane(index, { goal: time == null ? null : { kind: 'date', time, timeframe } });
+  }, [symbol, timeframe, index]);
+
   useEffect(() => controller.current?.setConfig(config), [config]);
   useEffect(() => controller.current?.setIndicators(indicators), [indicators]);
   useEffect(() => {
@@ -233,6 +248,8 @@ export function ChartPane({ index }: { index: number }) {
           show.onUpdate(candle, candles);
           useReplay.getState().settle(symbol, [candle], timeframeSeconds(requireTimeframe(timeframe)));
         },
+        // The open bar develops from finer bars; it is not closed, so it settles nothing.
+        onForming: (candle, candles) => show.onUpdate(candle, candles),
         onInfo: (info) => setPane(index, { feed: info }),
       });
       setPane(index, { replay: session });
@@ -303,6 +320,7 @@ export function ChartPane({ index }: { index: number }) {
           <Eye size={14} strokeWidth={1.6} aria-hidden /> Indicators hidden
         </button>
       )}
+      <LatestButton pane={index} />
       <AlertOverlay view={controller} symbol={symbol} />
       <StatusOverlay pane={index} />
       {active && <DrawingEditor />}

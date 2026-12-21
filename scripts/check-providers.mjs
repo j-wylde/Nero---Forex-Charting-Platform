@@ -344,6 +344,63 @@ else {
   }
 }
 
+console.log('\nBiQuote (forex, gold, indices, crypto; no key)');
+if (env.DISABLE_BIQUOTE === 'true') console.log('  skip  disabled by DISABLE_BIQUOTE');
+else {
+  const base = (env.BIQUOTE_API_URL || 'https://biquote.io').replace(/\/$/, '');
+  await check('EURUSD quote', async () => {
+    const q = await get(`${base}/api/EURUSD`);
+    return `mid ${q.mid}, state ${q.marketState}, stale ${q.stale}`;
+  });
+  await check('EURUSD 1h candles', async () => {
+    const r = await get(`${base}/api/EURUSD/ohlc?interval=1h&limit=1000`);
+    const bars = r.bars ?? [];
+    const times = bars.map((b) => Date.parse(b.openTime)).filter(Number.isFinite);
+    return `${bars.length} bars, oldest ${new Date(Math.min(...times)).toISOString()} (BiQuote keeps a rolling window)`;
+  });
+  await check('live markets list', async () => {
+    const rows = await get(`${base}/api/symbols?liveOnly=true`);
+    const list = Array.isArray(rows) ? rows : Object.values(rows).find(Array.isArray) ?? [];
+    return `${list.length} markets quoting, e.g. ${list.slice(0, 5).map((m) => m.name).join(', ')}`;
+  });
+}
+
+console.log('\nFastForex (forex and metals; key needed)');
+if (env.DISABLE_FASTFOREX === 'true') console.log('  skip  disabled by DISABLE_FASTFOREX');
+else if (!env.FASTFOREX_API_KEY) console.log('  skip  FASTFOREX_API_KEY not set');
+else {
+  const base = (env.FASTFOREX_API_URL || 'https://api.fastforex.io').replace(/\/$/, '');
+  const headers = { 'X-API-KEY': env.FASTFOREX_API_KEY };
+  await check('EURUSD bid/ask (Extra or Premium plan)', async () => {
+    const q = (await get(`${base}/fx/quote?pairs=EURUSD`, headers)).quotes?.EURUSD;
+    return `bid ${q?.bid} ask ${q?.ask}`;
+  });
+  await check('EURUSD hourly candles (Premium plan)', async () => {
+    const r = await get(`${base}/fx/ohlc/time-series?pair=EURUSD&interval=PT1H&limit=100&end=${Date.now()}&dtmfmt=TSP`, headers);
+    return `${r.results?.length ?? 0} bars, newest close ${r.results?.at(-1)?.c}`;
+  });
+  await check('XAUUSD bid/ask (Premium plan)', async () => {
+    const q = (await get(`${base}/metals/quote?instruments=XAUUSD`, headers)).quotes?.XAUUSD;
+    return `bid ${q?.bid} ask ${q?.ask}`;
+  });
+  await check('pair list (Extra or Premium plan)', async () => {
+    const r = await get(`${base}/fx/pairs`, headers);
+    return `${Object.keys(r.pairs ?? {}).length} pairs`;
+  });
+  await check('live websocket', () => new Promise((resolve, reject) => {
+    const socket = new WebSocket(env.FASTFOREX_WS_URL || 'wss://fastforex.wsdx.io');
+    const timer = setTimeout(() => { socket.close(); reject(new Error('no price within 20 s (normal if the market is closed)')); }, 20_000);
+    socket.on('open', () => socket.send(JSON.stringify({ op: 'auth', key: env.FASTFOREX_API_KEY })));
+    socket.on('message', (data) => {
+      const m = JSON.parse(String(data));
+      if (m.op === 'auth' && m.status === 200) socket.send(JSON.stringify({ op: 'subscribe', stream: 'fx1s', pairs: ['EURUSD'] }));
+      else if (m.op === 'price') { clearTimeout(timer); socket.close(); resolve(`EURUSD bid ${m.bid}`); }
+      else if (m.status >= 400) { clearTimeout(timer); socket.close(); reject(new Error(`${m.status} ${m.message ?? ''}`)); }
+    });
+    socket.on('error', () => { clearTimeout(timer); reject(new Error('connection failed')); });
+  }));
+}
+
 console.log('\nSupabase (accounts and cloud saving)');
 const url = env.NEXT_PUBLIC_SUPABASE_URL;
 const key = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

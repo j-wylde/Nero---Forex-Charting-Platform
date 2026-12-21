@@ -8,6 +8,8 @@ export const BROKER_DOT: Record<ProviderId, string> = {
   capital: 'bg-sky-500',
   tickstream: 'bg-violet-500',
   mt: 'bg-teal-500',
+  biquote: 'bg-lime-500',
+  fastforex: 'bg-orange-500',
 };
 
 export const BROKER_TEXT: Record<ProviderId, string> = {
@@ -16,6 +18,8 @@ export const BROKER_TEXT: Record<ProviderId, string> = {
   capital: 'text-sky-500',
   tickstream: 'text-violet-500',
   mt: 'text-teal-500',
+  biquote: 'text-lime-500',
+  fastforex: 'text-orange-500',
 };
 
 export function BrokerBadge({ source }: { source: ProviderId }) {

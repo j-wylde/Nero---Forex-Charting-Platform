@@ -1,13 +1,15 @@
 'use client';
 
-import { GripVertical, PanelBottom, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react';
+import { GripVertical, PanelBottom, Pause, Play, Save, SkipBack, SkipForward, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatPrice, formatTime } from '@/chart/format';
+import { SessionsDialog } from '@/components/replay/SessionsDialog';
 import { findSymbol, tickerOf } from '@/lib/market/symbols';
+import { timeframeLabel } from '@/lib/market/timeframes';
 import { stepReplay, togglePlay } from '@/lib/replay/controls';
 import { isPosition } from '@/lib/drawings/model';
-import { openProfit, orderFromTool, practiceProfit } from '@/lib/trading/practice';
-import { REPLAY_SPEEDS, useReplay } from '@/store/replay';
+import { openProfit, orderFromTool } from '@/lib/trading/practice';
+import { accountBalance, REPLAY_SPEEDS, useReplay } from '@/store/replay';
 import { useActivePane } from '@/store/runtime';
 import { useWorkspace } from '@/store/workspace';
 import { IconButton } from '@/components/ui/IconButton';
@@ -17,6 +19,10 @@ import { useDraggable } from '@/components/ui/useDraggable';
 
 function StartPicker() {
   const [date, setDate] = useState('');
+  const sessions = useWorkspace((s) => s.replaySessions.length);
+  const title = useReplay((s) => s.title);
+  const [list, setList] = useState(false);
+  const timezone = useWorkspace((s) => s.chart.settings.timezone);
   const start = () => {
     // The input is local wall-clock time.
     const time = Math.floor(new Date(date).getTime() / 1000);
@@ -29,6 +35,10 @@ function StartPicker() {
       <span className="text-mute">click a bar on the chart, or</span>
       <input type="datetime-local" aria-label="Replay start date" className="field !h-8 !w-52" value={date} onChange={(e) => setDate(e.target.value)} />
       <button type="button" className="btn btn-primary" disabled={!date} onClick={start}>Start here</button>
+      <input aria-label="Session title" placeholder="Session title (optional)" maxLength={80} className="field !h-8 !w-52" value={title} onChange={(e) => useReplay.getState().setTitle(e.target.value)} />
+      <span aria-hidden className="mx-1 h-5 w-px bg-line" />
+      <button type="button" className="btn" data-tip="Resume, rename, delete or analyse a saved replay session" onClick={() => setList(true)}>Sessions ({sessions})</button>
+      {list && <SessionsDialog onClose={() => setList(false)} />}
     </>
   );
 }
@@ -38,11 +48,14 @@ function Practice() {
   const timezone = useWorkspace((s) => s.chart.settings.timezone);
   const drawings = useWorkspace((s) => s.drawings[s.chart.symbol]);
   const selected = useWorkspace((s) => s.selectedDrawing);
-  const practice = useWorkspace((s) => s.practice);
-  const journal = useWorkspace((s) => s.journal);
+  // Re-read when the journal or the session's account changes.
+  useWorkspace((s) => s.journal);
+  useWorkspace((s) => s.replaySessions);
   const candle = useActivePane((p) => p.replay?.last ?? null);
   const legend = useActivePane((p) => p.legend);
   const { position, orders, now } = useReplay();
+  const sessionId = useReplay((s) => s.sessionId);
+  const title = useWorkspace((s) => s.replaySessions.find((x) => x.id === sessionId)?.title ?? '');
   const [typedSize, setSize] = useState<string | null>(null);
   const [stop, setStop] = useState('');
   const [target, setTarget] = useState('');
@@ -71,7 +84,7 @@ function Practice() {
   };
 
   const open = position?.symbol === symbol && last ? openProfit(position, last.close) : null;
-  const balance = practice.capital + practiceProfit(journal, practice.epoch);
+  const balance = accountBalance();
   const equity = position ? (open === null ? null : balance + open) : balance;
   const signed = (v: number) => `${v >= 0 ? '+' : '−'}${money(Math.abs(v))}`;
   const kindLabel = (side: string, kind: string) => `${side === 'long' ? 'Buy' : 'Sell'} ${kind}`;
@@ -79,6 +92,7 @@ function Practice() {
 
   return (
     <>
+      <span className="max-w-40 truncate font-medium" data-tip="Replay session">{title}</span>
       <span className="text-[11px] text-mute" data-testid="replay-time">{formatTime(now, timezone, false)}</span>
       <span aria-hidden className="mx-1 h-5 w-px bg-line" />
       <button type="button" className="btn !h-8 gap-1.5" data-tip="Practice account: balance, equity and reset" onClick={() => setAccount(true)}>
@@ -150,7 +164,21 @@ export function ReplayBar() {
     };
   }, [status, playing, speed]);
 
-  // Leaving the screen ends replay, so a later visit starts on live data.
+  // The session is saved every few seconds while replaying, and when the page is hidden or closed.
+  useEffect(() => {
+    if (status !== 'on') return;
+    const save = () => useReplay.getState().save();
+    const timer = setInterval(save, 10_000);
+    document.addEventListener('visibilitychange', save);
+    window.addEventListener('pagehide', save);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', save);
+      window.removeEventListener('pagehide', save);
+    };
+  }, [status]);
+
+  // Leaving the screen ends replay (the session is saved), so a later visit starts on live data.
   useEffect(() => () => useReplay.getState().exit(), []);
 
   if (status === 'off') return null;
@@ -177,7 +205,13 @@ export function ReplayBar() {
       )}
       <span className="flex-1" />
       {placement && <IconButton label="Dock replay bar" onClick={reset}><PanelBottom size={18} /></IconButton>}
-      <IconButton label="Exit replay" onClick={() => useReplay.getState().exit()}><X size={20} /></IconButton>
+      {status === 'on' && (
+        <IconButton label="Save session" data-tip="Save this session now. It is also saved as you go, and when you exit"
+          onClick={() => { useReplay.getState().save(); useWorkspace.getState().notify('Session saved. Resume it any time from Sessions in the replay bar.'); }}>
+          <Save size={19} strokeWidth={1.6} />
+        </IconButton>
+      )}
+      <IconButton label="Exit replay (the session is saved)" onClick={() => useReplay.getState().exit()}><X size={20} /></IconButton>
     </div>
   );
 }

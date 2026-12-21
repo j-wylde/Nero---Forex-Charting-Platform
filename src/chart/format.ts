@@ -35,17 +35,25 @@ function formatter(timeZone: string, options: Intl.DateTimeFormatOptions): Intl.
 }
 
 /**
- * Daily and larger bars are labelled with their trading date: forex bars open
- * the previous evening in UTC, so shift half a day before taking the date.
+ * Crosshair and axis labels use one weekday-first format:
+ *  intraday (1s up to the highest hourly chart): "Fri 11 Dec '26  16:00" (two spaces before the time)
+ *  daily and larger:                              "Thu 22 Sep '26"
+ * Daily bars are labelled with their trading date: forex bars open the previous
+ * evening in UTC, so shift half a day before taking the date.
  */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function datePart(at: number, zone: string): string {
+  const parts = formatter(zone, { weekday: 'short', day: 'numeric', month: 'numeric', year: '2-digit' }).formatToParts(at);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  // Fixed month names: some ICU versions spell September "Sept".
+  return `${get('weekday')} ${Number(get('day'))} ${MONTHS[Number(get('month')) - 1] ?? ''} '${get('year')}`;
+}
+
 export function formatTime(time: number, timeZone: string, daily: boolean, seconds = false): string {
-  if (daily) {
-    return formatter('UTC', { day: '2-digit', month: 'short', year: '2-digit' }).format((time + 43200) * 1000);
-  }
-  return formatter(timeZone, {
-    day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-    ...(seconds ? { second: '2-digit' } : {}),
-  }).format(time * 1000);
+  if (daily) return datePart((time + 43200) * 1000, 'UTC');
+  const clock: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...(seconds ? { second: '2-digit' } : {}) };
+  return `${datePart(time * 1000, timeZone)}  ${formatter(timeZone, clock).format(time * 1000)}`;
 }
 
 /** `kind` follows the chart library's tick mark types: year, month, day, time, seconds. */

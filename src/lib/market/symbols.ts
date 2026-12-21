@@ -26,10 +26,12 @@ export const SOURCE_NAMES: Record<ProviderId, string> = {
   capital: 'Capital.com',
   tickstream: 'Tick-stream',
   mt: 'MetaTrader',
+  biquote: 'BiQuote',
+  fastforex: 'FastForex',
 };
 
 /** Which broker a plain ticker such as "XAUUSD" means, in order of preference. */
-export const SOURCE_ORDER: readonly ProviderId[] = ['binance', 'deriv', 'capital', 'tickstream', 'mt'];
+export const SOURCE_ORDER: readonly ProviderId[] = ['binance', 'deriv', 'capital', 'tickstream', 'mt', 'biquote', 'fastforex'];
 
 export const CATEGORY_LABELS: Record<Category, string> = {
   forex: 'Forex',
@@ -88,12 +90,12 @@ const forex: Instrument[] = FOREX_PAIRS.map((ticker) => {
     name: `${CURRENCIES[base]} / ${CURRENCIES[quote]}`,
     category: 'forex',
     precision: quote === 'JPY' || quote === 'HUF' || quote === 'THB' ? 3 : 5,
-    codes: { ...(NOT_ON_DERIV.has(ticker) ? {} : { deriv: `frx${ticker}` }), capital: ticker },
+    codes: { ...(NOT_ON_DERIV.has(ticker) ? {} : { deriv: `frx${ticker}` }), capital: ticker, biquote: ticker, fastforex: ticker },
   };
 });
 
 function metal(ticker: string, name: string, precision: number, capital: string): Instrument {
-  return { ticker, name, category: 'metals', precision, codes: { deriv: `frx${ticker}`, capital } };
+  return { ticker, name, category: 'metals', precision, codes: { deriv: `frx${ticker}`, capital, biquote: ticker, fastforex: ticker } };
 }
 
 /** Index and commodity contracts. `deriv` is Deriv's own over-the-counter index, where it offers one. */
@@ -116,6 +118,7 @@ function crypto(base: string, name: string, precision: number): Instrument {
       binance: `${base}USDT`,
       ...(DERIV_CRYPTO.has(base) ? { deriv: `cry${base}USD` } : {}),
       capital: `${base}USD`,
+      biquote: `${base}USD`,
     },
   };
 }
@@ -188,6 +191,8 @@ const INSTRUMENTS: readonly Instrument[] = [
 
 function noteFor(source: ProviderId, instrument: Instrument): string | undefined {
   if (source === 'binance') return 'Binance quotes this market in USDT (Tether), not US dollars.';
+  if (source === 'biquote') return 'BiQuote’s feed comes from a MetaTrader broker (CFD pricing), not an exchange. Candles use the mid price and carry tick counts, not traded size.';
+  if (source === 'fastforex') return 'FastForex candles are built from the bid price and carry no volume.';
   if (source === 'tickstream') return 'Exchange futures: the front-month contract, joined at each roll without adjusting prices. Volume is contracts traded.';
   if (instrument.category === 'indices' || instrument.category === 'commodities') {
     return `Prices are ${SOURCE_NAMES[source]}’s own contract (${instrument.codes[source]}), not the exchange price.`;

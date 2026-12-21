@@ -18,7 +18,20 @@ export interface JournalEntry {
   source: 'manual' | 'replay';
   /** Practice account the trade belongs to; resetting the account starts a new one. */
   epoch?: number;
+  /** Replay session the trade was taken in. Manual entries and older practice trades have none. */
+  session?: string;
+  /** When the entry was first saved, in milliseconds. The journal lists newest first by this, not by trade date. */
+  recordedAt?: number;
+  /** Highest and lowest price reached while the trade was open; null when not known (e.g. after a rewind). */
+  peak?: number | null;
+  trough?: number | null;
+  /** Replay bookkeeping so the trade can be rewound after its session is resumed: opened seen, closed seen, armed from. */
+  seen?: [number, number | null, number];
 }
+
+/** Newest recorded first, whatever the date of the trade; entries without a record time keep their saved order. */
+export const newestFirst = (entries: JournalEntry[]): JournalEntry[] =>
+  entries.map((e, i) => [e, i] as const).sort(([a, i], [b, j]) => (b.recordedAt ?? 0) - (a.recordedAt ?? 0) || i - j).map(([e]) => e);
 
 export const isClosed = (e: JournalEntry): e is JournalEntry & { exit: number } => e.exit !== null;
 
@@ -31,6 +44,9 @@ export function rMultiple(e: JournalEntry): number | null {
   return tradeMove(e, e.exit) / Math.abs(e.entry - e.stop);
 }
 
+/** Profit or loss in the quote currency: the move in the trade's favour times its size; null while open. */
+export const tradeProfit = (e: JournalEntry): number | null => (e.exit === null ? null : tradeMove(e, e.exit) * e.size);
+
 export interface JournalStats {
   trades: number;
   open: number;
@@ -41,6 +57,10 @@ export interface JournalStats {
   totalR: number;
   averageR: number | null;
   profitFactorR: number | null;
+  /** Money results, before costs, summed over closed trades in each trade's own quote currency. */
+  netProfit: number;
+  grossProfit: number;
+  grossLoss: number;
 }
 
 /** Results are counted in R so different markets and sizes can be compared. */
@@ -52,6 +72,7 @@ export function journalStats(entries: JournalEntry[]): JournalStats {
   const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
   const gained = sum(rs.filter((r) => r > 0));
   const lost = -sum(rs.filter((r) => r < 0));
+  const profits = closed.map((e) => tradeProfit(e) ?? 0);
   return {
     trades: closed.length,
     open: entries.length - closed.length,
@@ -61,6 +82,9 @@ export function journalStats(entries: JournalEntry[]): JournalStats {
     totalR: sum(rs),
     averageR: rs.length ? sum(rs) / rs.length : null,
     profitFactorR: lost ? gained / lost : null,
+    netProfit: sum(profits),
+    grossProfit: sum(profits.filter((p) => p > 0)),
+    grossLoss: -sum(profits.filter((p) => p < 0)),
   };
 }
 
@@ -72,10 +96,10 @@ export function journalToCsv(entries: JournalEntry[]): string {
     return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   const iso = (t: number | null) => (t === null ? null : new Date(t * 1000).toISOString());
-  const header = ['symbol', 'side', 'opened_utc', 'closed_utc', 'entry', 'stop', 'target', 'exit', 'size', 'r_multiple', 'setup', 'notes', 'source'];
+  const header = ['symbol', 'side', 'opened_utc', 'closed_utc', 'entry', 'stop', 'target', 'exit', 'size', 'profit_loss', 'r_multiple', 'setup', 'notes', 'source'];
   const rows = entries.map((e) => [
     e.symbol, e.side, iso(e.openedAt), iso(e.closedAt), e.entry, e.stop, e.target, e.exit, e.size,
-    rMultiple(e)?.toFixed(2) ?? null, e.setup, e.notes, e.source,
+    tradeProfit(e)?.toFixed(2) ?? null, rMultiple(e)?.toFixed(2) ?? null, e.setup, e.notes, e.source,
   ]);
   return [header, ...rows].map((r) => r.map(cell).join(',')).join('\n');
 }
@@ -89,6 +113,10 @@ export function isJournalEntry(value: unknown): value is JournalEntry {
       Number.isFinite(e.openedAt) && Number.isFinite(e.entry) && Number.isFinite(e.size) &&
       [e.closedAt, e.stop, e.target, e.exit].every(nullableNumber) &&
       (e.epoch === undefined || Number.isFinite(e.epoch)) &&
+      (e.session === undefined || typeof e.session === 'string') &&
+      (e.recordedAt === undefined || Number.isFinite(e.recordedAt)) &&
+      (e.peak === undefined || nullableNumber(e.peak)) && (e.trough === undefined || nullableNumber(e.trough)) &&
+      (e.seen === undefined || (Array.isArray(e.seen) && e.seen.length === 3 && Number.isFinite(e.seen[0]) && nullableNumber(e.seen[1]) && Number.isFinite(e.seen[2]))) &&
       typeof e.setup === 'string' && typeof e.notes === 'string',
   );
 }

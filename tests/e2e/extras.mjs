@@ -498,6 +498,24 @@ export async function chartExtras({ open, step: run, shot, stored, expectStatus,
     await page.getByRole('button', { name: 'Go', exact: true }).click();
     await page.waitForTimeout(1500);
     await shot(page, '43-go-to-date');
+    // Changing the timeframe while scrolled back stays at that date: the screenshots before and after show the same area.
+    await page.getByRole('button', { name: 'Go to date' }).click();
+    await page.getByLabel('Go to date', { exact: false }).last().fill(new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10));
+    await page.getByRole('button', { name: 'Go', exact: true }).click();
+    await page.waitForTimeout(1500);
+    await shot(page, '43b-before-timeframe-change');
+    await page.getByRole('button', { name: 'Timeframe 1H', exact: true }).click();
+    await expectStatus(page, /Deriv frxXAUUSD/);
+    // Older bars are loaded page by page until the date is covered, then the view moves there.
+    await page.getByText('Loading older bars').waitFor({ state: 'hidden', timeout: 30_000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    await shot(page, '43c-after-timeframe-change');
+    // Scrolled back, a button on the chart brings the newest bars back, and it goes away once they are shown.
+    const latest = page.getByRole('button', { name: 'Jump to the latest bar' });
+    await latest.waitFor({ state: 'visible', timeout: 5000 });
+    await latest.click();
+    await latest.waitFor({ state: 'hidden', timeout: 5000 });
+    await shot(page, '43d-jumped-to-latest');
     await page.getByRole('button', { name: 'Latest bars (Alt+A)' }).click();
   });
 

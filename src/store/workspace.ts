@@ -12,6 +12,8 @@ import { allows, DEFAULT_LIMITS, type LimitKey, type Limits } from '@/lib/entitl
 import { createInstance, getIndicator } from '@/lib/indicators/registry';
 import type { IndicatorInstance } from '@/lib/indicators/types';
 import { isJournalEntry, type JournalEntry } from '@/lib/journal';
+import { sanitizeReplaySave } from '@/lib/replay/save';
+import { cleanTitle, MAX_SESSIONS, sanitizeSessions, type ReplaySession } from '@/lib/replay/sessions';
 import { DEFAULT_SYNC, getGrid, type GridId, type SyncOptions } from '@/lib/layouts';
 import { findSymbol } from '@/lib/market/symbols';
 import { parseTimeframe } from '@/lib/market/timeframes';
@@ -34,6 +36,8 @@ export interface ChartSettings {
   sessionBreaks: boolean;
   countdown: boolean;
   bidAsk: boolean;
+  /** The bid and ask price boxes in the chart header. */
+  bidAskBox: boolean;
   timezone: string;
   /** Renko, range, Kagi and P&F box size; 0 picks one from volatility. */
   boxSize: number;
@@ -126,6 +130,10 @@ export interface Preferences {
   favoriteTools: FavoriteTool[];
   /** Whether the floating toolbar of starred tools is shown. */
   favoriteBar: boolean;
+  /** Where the starred tools sit: floating over the charts, or docked in the header. */
+  favoriteDock: 'float' | 'header';
+  /** Saved replay sessions, most recently used first. Their closed trades are in `journal`. */
+  replaySessions: ReplaySession[];
   /** Pointer shown over the chart: crosshair lines, a plain arrow, or the eraser. */
   cursor: CursorMode;
   /** Keeps a tool selected after it places a drawing. */
@@ -208,6 +216,12 @@ export interface WorkspaceState extends PersistedState {
   /** Puts a starred tool at another place on the favourites toolbar. */
   moveFavoriteTool(tool: FavoriteTool, toIndex: number): void;
   setFavoriteBar(shown: boolean): void;
+  setFavoriteDock(dock: 'float' | 'header'): void;
+  /** Adds or replaces a replay session; the list stays newest-used first and capped. */
+  saveReplaySession(session: ReplaySession): void;
+  renameReplaySession(id: string, title: string): void;
+  /** Deletes a session together with the trades it recorded in the journal. */
+  deleteReplaySession(id: string): void;
   setCursor(cursor: CursorMode): void;
   /** Saves a drawing's look under a name, replacing one of the same name. */
   saveTemplate(drawingId: string, name: string): boolean;
@@ -289,7 +303,7 @@ export interface WorkspaceState extends PersistedState {
 
 export const DEFAULT_SETTINGS: ChartSettings = {
   scale: 'normal', grid: true, watermark: false, sessionBreaks: false,
-  countdown: true, bidAsk: true, timezone: 'local', boxSize: 0,
+  countdown: true, bidAsk: true, bidAskBox: true, timezone: 'local', boxSize: 0,
 };
 
 export const MAIN_LIST = 'Main';
@@ -320,6 +334,8 @@ export function defaultPersisted(): PersistedState {
     magnet: false,
     favoriteTools: [],
     favoriteBar: true,
+    favoriteDock: 'float',
+    replaySessions: [],
     cursor: 'cross',
     stayInDrawing: false,
     lockDrawings: false,
@@ -449,7 +465,7 @@ function sanitizeDrawings(input: unknown): Record<string, Drawing[]> {
   return result;
 }
 
-type LegacyState = Partial<PersistedState> & { watchlist?: string[] };
+type LegacyState = Partial<PersistedState> & { watchlist?: string[]; replaySave?: unknown };
 
 function sanitizeWatchlists(s: LegacyState, fallback: Watchlist[]): Watchlist[] {
   if (!Array.isArray(s.watchlists)) {
@@ -487,6 +503,9 @@ export function sanitizePersisted(input: LegacyState | undefined): PersistedStat
     magnet: Boolean(s.magnet),
     favoriteTools: [...new Set(list<FavoriteTool>(s.favoriteTools).filter(isFavoriteTool))],
     favoriteBar: s.favoriteBar !== false,
+    favoriteDock: s.favoriteDock === 'header' ? 'header' : 'float',
+    // The single saved replay of earlier versions (`replaySave`) becomes a session.
+    replaySessions: sanitizeSessions(s.replaySessions, sanitizeReplaySave(s.replaySave), sanitizePractice(s.practice).capital),
     cursor: CURSOR_MODES.includes(s.cursor as CursorMode) ? (s.cursor as CursorMode) : 'cross',
     stayInDrawing: Boolean(s.stayInDrawing),
     lockDrawings: Boolean(s.lockDrawings),
@@ -520,7 +539,7 @@ export function sanitizePersisted(input: LegacyState | undefined): PersistedStat
 const HISTORY = 100;
 
 export const PERSISTED_KEYS = [
-  'chart', 'multi', 'theme', 'chartTheme', 'removeLocked', 'favorites', 'magnet', 'favoriteTools', 'favoriteBar', 'cursor',
+  'chart', 'multi', 'theme', 'chartTheme', 'removeLocked', 'favorites', 'magnet', 'favoriteTools', 'favoriteBar', 'favoriteDock', 'replaySessions', 'cursor',
   'stayInDrawing', 'lockDrawings', 'animations', 'drawingTemplates', 'toolStyles', 'activeLayoutId', 'activeWatchlist', 'watchColumns', 'collapsedSections', 'panels', 'practice', 'drawings', 'watchlists', 'layouts', 'alerts', 'alertLog', 'journal', 'scripts', 'ownerId',
 ] as const satisfies ReadonlyArray<keyof PersistedState>;
 
@@ -733,6 +752,20 @@ export const useWorkspace = create<WorkspaceState>()(
             return { favoriteTools: next };
           }),
         setFavoriteBar: (favoriteBar) => set({ favoriteBar }),
+        setFavoriteDock: (favoriteDock) => set({ favoriteDock }),
+        saveReplaySession: (session) =>
+          set((s) => ({
+            replaySessions: [session, ...s.replaySessions.filter((x) => x.id !== session.id)].slice(0, MAX_SESSIONS),
+          })),
+        renameReplaySession: (id, title) =>
+          set((s) => ({
+            replaySessions: s.replaySessions.map((x) => (x.id === id ? { ...x, title: cleanTitle(title, x.title) } : x)),
+          })),
+        deleteReplaySession: (id) =>
+          set((s) => ({
+            replaySessions: s.replaySessions.filter((x) => x.id !== id),
+            journal: s.journal.filter((e) => e.session !== id),
+          })),
         setCursor: (cursor) => set({ cursor, tool: null }),
         saveTemplate: (drawingId, input) => {
           const drawing = symbolDrawings().find((d) => d.id === drawingId);
@@ -1020,11 +1053,14 @@ export const useWorkspace = create<WorkspaceState>()(
         resetPractice: (capital) =>
           set((s) => ({ practice: { capital: sanitizePractice({ capital }).capital, epoch: s.practice.epoch + 1 } })),
         saveJournal: (entry) =>
-          set((s) => ({
-            journal: s.journal.some((e) => e.id === entry.id)
-              ? s.journal.map((e) => (e.id === entry.id ? entry : e))
-              : [entry, ...s.journal].slice(0, MAX_JOURNAL),
-          })),
+          set((s) => {
+            const old = s.journal.find((e) => e.id === entry.id);
+            // `recordedAt` is when the entry was first saved: the journal lists the latest saved first, whatever the trade's own date.
+            const saved = { ...entry, recordedAt: old?.recordedAt ?? entry.recordedAt ?? Date.now() };
+            return {
+              journal: old ? s.journal.map((e) => (e.id === entry.id ? saved : e)) : [saved, ...s.journal].slice(0, MAX_JOURNAL),
+            };
+          }),
         removeJournal: (id) => set((s) => ({ journal: s.journal.filter((e) => e.id !== id) })),
 
         saveScript: (id, rawName, source) => {
