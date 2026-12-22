@@ -27,6 +27,7 @@ import {
   type Script, type ScriptInstance,
 } from '@/lib/script/model';
 import { uid } from '@/lib/uid';
+import { DEFAULT_SETTINGS as DEFAULT_ANALYST, type Settings as AnalystSettings } from '@/lib/analysis/types';
 import { sanitizeCandles, sanitizeCanvas, type CandleStyle, type CanvasStyle } from '@/chart/appearance';
 
 export interface ChartSettings {
@@ -77,8 +78,8 @@ export interface Layout {
   updatedAt: number;
 }
 
-export type RightTab = 'watchlist' | 'alerts' | 'objects' | 'calendar' | 'news' | 'details';
-const RIGHT_TABS: RightTab[] = ['watchlist', 'alerts', 'objects', 'calendar', 'news', 'details'];
+export type RightTab = 'watchlist' | 'alerts' | 'objects' | 'calendar' | 'news' | 'details' | 'analyst';
+const RIGHT_TABS: RightTab[] = ['watchlist', 'alerts', 'objects', 'calendar', 'news', 'details', 'analyst'];
 export type BottomTab = 'data' | 'objects' | 'alerts' | 'journal' | 'editor' | 'tester';
 const BOTTOM_TABS: BottomTab[] = ['data', 'objects', 'alerts', 'journal', 'editor', 'tester'];
 
@@ -130,6 +131,8 @@ export interface Preferences {
   favoriteTools: FavoriteTool[];
   /** Whether the floating toolbar of starred tools is shown. */
   favoriteBar: boolean;
+  /** Chart Analyst: which model families run, swing strength, auto-run. */
+  analyst: AnalystSettings;
   /** Where the starred tools sit: floating over the charts, or docked in the header. */
   favoriteDock: 'float' | 'header';
   /** Saved replay sessions, most recently used first. Their closed trades are in `journal`. */
@@ -216,6 +219,7 @@ export interface WorkspaceState extends PersistedState {
   /** Puts a starred tool at another place on the favourites toolbar. */
   moveFavoriteTool(tool: FavoriteTool, toIndex: number): void;
   setFavoriteBar(shown: boolean): void;
+  setAnalyst(patch: Partial<AnalystSettings>): void;
   setFavoriteDock(dock: 'float' | 'header'): void;
   /** Adds or replaces a replay session; the list stays newest-used first and capped. */
   saveReplaySession(session: ReplaySession): void;
@@ -334,6 +338,7 @@ export function defaultPersisted(): PersistedState {
     magnet: false,
     favoriteTools: [],
     favoriteBar: true,
+    analyst: { ...DEFAULT_ANALYST, models: { ...DEFAULT_ANALYST.models } },
     favoriteDock: 'float',
     replaySessions: [],
     cursor: 'cross',
@@ -467,6 +472,22 @@ function sanitizeDrawings(input: unknown): Record<string, Drawing[]> {
 
 type LegacyState = Partial<PersistedState> & { watchlist?: string[]; replaySave?: unknown };
 
+/** Chart Analyst settings from storage: unknown models dropped, strength clamped to 1..10, flags coerced. */
+export function sanitizeAnalyst(value: unknown): AnalystSettings {
+  const v = (value && typeof value === 'object' ? value : {}) as { models?: unknown; swingStrength?: unknown; autoRun?: unknown };
+  const given = (v.models && typeof v.models === 'object' ? v.models : {}) as Record<string, unknown>;
+  const models = { ...DEFAULT_ANALYST.models };
+  for (const key of Object.keys(models) as Array<keyof typeof models>) {
+    if (key in given) models[key] = Boolean(given[key]);
+  }
+  const n = typeof v.swingStrength === 'number' && Number.isFinite(v.swingStrength) ? Math.round(v.swingStrength) : DEFAULT_ANALYST.swingStrength;
+  return {
+    models,
+    swingStrength: Math.min(10, Math.max(1, n)),
+    autoRun: v.autoRun === undefined ? DEFAULT_ANALYST.autoRun : Boolean(v.autoRun),
+  };
+}
+
 function sanitizeWatchlists(s: LegacyState, fallback: Watchlist[]): Watchlist[] {
   if (!Array.isArray(s.watchlists)) {
     // Saves from the first version held a single list.
@@ -503,6 +524,7 @@ export function sanitizePersisted(input: LegacyState | undefined): PersistedStat
     magnet: Boolean(s.magnet),
     favoriteTools: [...new Set(list<FavoriteTool>(s.favoriteTools).filter(isFavoriteTool))],
     favoriteBar: s.favoriteBar !== false,
+    analyst: sanitizeAnalyst(s.analyst),
     favoriteDock: s.favoriteDock === 'header' ? 'header' : 'float',
     // The single saved replay of earlier versions (`replaySave`) becomes a session.
     replaySessions: sanitizeSessions(s.replaySessions, sanitizeReplaySave(s.replaySave), sanitizePractice(s.practice).capital),
@@ -539,7 +561,7 @@ export function sanitizePersisted(input: LegacyState | undefined): PersistedStat
 const HISTORY = 100;
 
 export const PERSISTED_KEYS = [
-  'chart', 'multi', 'theme', 'chartTheme', 'removeLocked', 'favorites', 'magnet', 'favoriteTools', 'favoriteBar', 'favoriteDock', 'replaySessions', 'cursor',
+  'chart', 'multi', 'theme', 'chartTheme', 'removeLocked', 'favorites', 'magnet', 'favoriteTools', 'favoriteBar', 'favoriteDock', 'replaySessions', 'cursor', 'analyst',
   'stayInDrawing', 'lockDrawings', 'animations', 'drawingTemplates', 'toolStyles', 'activeLayoutId', 'activeWatchlist', 'watchColumns', 'collapsedSections', 'panels', 'practice', 'drawings', 'watchlists', 'layouts', 'alerts', 'alertLog', 'journal', 'scripts', 'ownerId',
 ] as const satisfies ReadonlyArray<keyof PersistedState>;
 
@@ -752,6 +774,7 @@ export const useWorkspace = create<WorkspaceState>()(
             return { favoriteTools: next };
           }),
         setFavoriteBar: (favoriteBar) => set({ favoriteBar }),
+        setAnalyst: (patch) => set((s) => ({ analyst: sanitizeAnalyst({ ...s.analyst, ...patch, models: { ...s.analyst.models, ...(patch.models ?? {}) } }) })),
         setFavoriteDock: (favoriteDock) => set({ favoriteDock }),
         saveReplaySession: (session) =>
           set((s) => ({
