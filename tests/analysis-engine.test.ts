@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyse, MIN_BARS, MODULES } from '@/lib/analysis/engine';
+import { analyse, MIN_BARS, MODULES, tidyNumbers } from '@/lib/analysis/engine';
 import { DEFAULT_SETTINGS, type AnalysisInput, type Finding } from '@/lib/analysis/types';
 import { randomWalk, series } from './fixtures/analysis';
 
@@ -95,5 +95,21 @@ describe('no look-ahead', () => {
       compared += early.length;
     }
     expect(compared).toBeGreaterThan(5000);
+  });
+});
+
+describe('readable numbers', () => {
+  it('tidyNumbers rounds long decimals to 8 significant digits and leaves short numbers alone', () => {
+    expect(tidyNumbers('MSS at 66363.21845535036 (-2) after 1.5x ATR 0.00012345678912')).toBe('MSS at 66363.218 (-2) after 1.5x ATR 0.00012345679');
+    expect(tidyNumbers('level 1.0850 and 12 bars')).toBe('level 1.0850 and 12 bars');
+  });
+  it('findings and the bias reasons carry no raw floating point noise', () => {
+    const modules = [{ name: 'noisy', model: 'structure' as const, run: (input: AnalysisInput): Finding[] => [{
+      id: 'structure:bos:1', model: 'structure', kind: 'bos', direction: 'bullish', startTime: 1, endTime: input.candles[0].time,
+      levels: { broken: 1 }, evidence: [1], reason: 'Close above 66363.21845535036', confidence: 'low', confidenceWhy: 'ATR 0.1234567891234', state: 'fresh',
+    }] }];
+    const r = analyse({ candles: randomWalk(60), timeframeSeconds: 3600, forexDay: true }, DEFAULT_SETTINGS, modules);
+    expect(r.findings[0].reason).toBe('Close above 66363.218');
+    expect(r.findings[0].confidenceWhy).toBe('ATR 0.12345679');
   });
 });

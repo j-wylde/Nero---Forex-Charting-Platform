@@ -381,5 +381,34 @@ export async function newFeatures({ open, step: run, shot, stored, expectStatus,
     await page.getByRole('button', { name: 'Close bottom panel' }).click();
   });
 
+  await step('chart analyst reads closed bars and draws only when asked', async () => {
+    await page.getByRole('navigation', { name: 'Side panels' }).getByRole('button', { name: 'Chart analyst' }).click();
+    const panel = page.getByLabel('Analyst controls');
+    await panel.waitFor();
+    await panel.getByRole('button', { name: /Analyse/ }).click();
+    await page.getByText('Rule-based detection, not advice.').waitFor();
+    // One of the states must be on screen: findings, nothing found, or too few bars.
+    await page.locator('[aria-label="Bias"], [role="status"]').first().waitFor();
+    const before = (await drawings()).length;
+    const draw = page.getByRole('button', { name: /^Draw .* on chart$/ }).first();
+    if (await draw.count()) {
+      assert.equal((await drawings()).length, before, 'nothing is drawn until asked');
+      await draw.click();
+      await page.waitForTimeout(300);
+      assert.ok((await drawings()).length > before, 'the finding became a drawing');
+      await shot(page, '23-analyst');
+      await page.setViewportSize({ width: 390, height: 800 });
+      await page.waitForTimeout(300);
+      const overflow = await page.evaluate(() => { const a = document.querySelector('aside[aria-label="Market panel"]'); return a ? a.scrollWidth - a.clientWidth : 0; });
+      assert.ok(overflow <= 1, `the analyst panel overflows sideways by ${overflow}px on a phone`);
+      await shot(page, '24-analyst-phone');
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.keyboard.press('Control+z');
+      await page.waitForTimeout(200);
+      assert.equal((await drawings()).length, before, 'undo removes it again');
+    }
+    await page.getByRole('navigation', { name: 'Side panels' }).getByRole('button', { name: 'Watchlist' }).click();
+  });
+
   await context.close();
 }

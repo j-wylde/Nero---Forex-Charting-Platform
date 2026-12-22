@@ -1,7 +1,8 @@
 'use client';
 
-import { AlarmClock, CalendarDays, Info, Layers, List, Newspaper, X } from 'lucide-react';
+import { AlarmClock, CalendarDays, Info, Layers, List, Newspaper, ScanEye, X } from 'lucide-react';
 import { useEffect } from 'react';
+import { AnalystPanel } from '@/components/analyst/AnalystPanel';
 import { AlertsPanel } from '@/components/alerts/AlertsPanel';
 import { NewsPanel } from '@/components/news/NewsPanel';
 import { IconButton } from '@/components/ui/IconButton';
@@ -22,6 +23,7 @@ const TABS: Array<{ id: RightTab; label: string; icon: typeof List }> = [
   { id: 'calendar', label: 'Economic calendar', icon: CalendarDays },
   { id: 'news', label: 'News', icon: Newspaper },
   { id: 'details', label: 'Symbol details', icon: Info },
+  { id: 'analyst', label: 'Chart analyst', icon: ScanEye },
 ];
 
 /** Side panel and, on wider screens, the icon rail that switches between its views. */
@@ -66,6 +68,7 @@ export function RightSidebar() {
             {rightTab === 'objects' && <ObjectsPanel />}
             {rightTab === 'calendar' && <CalendarPanel />}
             {rightTab === 'news' && <NewsPanel />}
+            {rightTab === 'analyst' && <AnalystPanel />}
             {rightTab === 'alerts' && <div className="min-h-0 flex-1 overflow-y-auto"><AlertsPanel stacked /></div>}
           </div>
         </aside>

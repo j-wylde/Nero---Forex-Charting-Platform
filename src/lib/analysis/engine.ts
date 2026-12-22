@@ -63,6 +63,11 @@ function tally(input: AnalysisInput, settings: Settings, structure: Finding[], f
   return { bias: score > 0 ? 'bullish' : score < 0 ? 'bearish' : 'neutral', biasWhy };
 }
 
+/** Rounds numbers with long decimals (floating point noise) to 8 significant digits for reading. */
+export function tidyNumbers(text: string): string {
+  return text.replace(/\d+\.\d{7,}/g, (n) => String(Number(Number(n).toPrecision(8))));
+}
+
 /**
  * Runs every enabled module over closed bars. A module that throws is reported in `notes`
  * and the rest still run. The result depends only on the bars given, so analysing a prefix of
@@ -89,12 +94,13 @@ export function analyse(input: AnalysisInput, settings: Settings = DEFAULT_SETTI
           notes.push(`${module.name}: dropped a finding with a non-finite level (${finding.id}).`);
           continue;
         }
-        if (!byId.has(finding.id)) byId.set(finding.id, finding);
+        if (!byId.has(finding.id)) byId.set(finding.id, { ...finding, reason: tidyNumbers(finding.reason), confidenceWhy: tidyNumbers(finding.confidenceWhy) });
       }
     } catch (error) {
       notes.push(`${module.name} failed: ${message(error)}`);
     }
   }
   const findings = [...byId.values()].sort((a, b) => b.endTime - a.endTime || b.startTime - a.startTime || a.id.localeCompare(b.id));
-  return { ...tally(input, settings, structure, findings, notes), findings, notes };
+  const tallied = tally(input, settings, structure, findings, notes);
+  return { ...tallied, biasWhy: tallied.biasWhy.map(tidyNumbers), findings, notes };
 }
