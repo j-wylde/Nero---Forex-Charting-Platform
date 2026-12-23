@@ -76,3 +76,27 @@ describe('runAnalysis', () => {
     expect(r.message).toBeTruthy();
   });
 });
+
+import { afterEach, vi } from 'vitest';
+import { explainEnabled, requestExplanation } from '@/lib/analysis/explainClient';
+
+describe('explain client', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const req = { symbol: 'DERIV:EURUSD', timeframe: '1h', bias: 'bullish' as const, findings: [] };
+  it('explainEnabled is false when the server says so or cannot be reached', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ enabled: false }))));
+    expect(await explainEnabled()).toBe(false);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+    expect(await explainEnabled()).toBe(false);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ enabled: true }))));
+    expect(await explainEnabled()).toBe(true);
+  });
+  it('requestExplanation returns the text, and the server’s own message on failure', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ text: 'Fine.' }))));
+    expect(await requestExplanation(req)).toBe('Fine.');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { message: 'You have used today’s 20 AI explanations' } }), { status: 429 })));
+    await expect(requestExplanation(req)).rejects.toThrow('You have used today’s 20 AI explanations');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>oops</html>', { status: 500 })));
+    await expect(requestExplanation(req)).rejects.toThrow(/could not be reached|failed/i);
+  });
+});

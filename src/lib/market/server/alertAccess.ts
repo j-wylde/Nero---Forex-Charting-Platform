@@ -18,12 +18,12 @@ export interface AlertSender {
  * (a personal deployment behind the site password), email goes only to the addresses the
  * owner lists in ALERT_EMAIL_ALLOWED.
  */
-export async function alertSender(): Promise<AlertSender> {
+export async function alertSender(purpose = 'send alerts by email or webhook'): Promise<AlertSender> {
   if (supabaseConfigured) {
     const client = await getServerSupabase();
     const { data } = (await client?.auth.getUser().catch(() => ({ data: { user: null } }))) ?? { data: { user: null } };
     const user = data.user;
-    if (!user) throw new MarketError('forbidden', 'Sign in to send alerts by email or webhook');
+    if (!user) throw new MarketError('forbidden', `Sign in to ${purpose}`);
     const confirmed = user.email && user.email_confirmed_at ? [user.email.toLowerCase()] : [];
     return { id: user.id, emails: confirmed };
   }

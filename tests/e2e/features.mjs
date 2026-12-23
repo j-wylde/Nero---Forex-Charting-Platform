@@ -389,6 +389,7 @@ export async function newFeatures({ open, step: run, shot, stored, expectStatus,
     await page.getByText('Rule-based detection, not advice.').waitFor();
     // One of the states must be on screen: findings, nothing found, or too few bars.
     await page.locator('[aria-label="Bias"], [role="status"]').first().waitFor();
+    assert.equal(await page.getByRole('button', { name: /^Explain/ }).count(), 0, 'Explain is hidden while no model key is set on the server');
     const before = (await drawings()).length;
     const draw = page.getByRole('button', { name: /^Draw .* on chart$/ }).first();
     if (await draw.count()) {

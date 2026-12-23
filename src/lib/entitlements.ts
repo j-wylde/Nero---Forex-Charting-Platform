@@ -1,7 +1,7 @@
 /** Limit keys mirror the plan_limits table. null means unlimited. */
 export type LimitKey =
   | 'indicators_per_chart' | 'saved_layouts' | 'watchlists' | 'watchlist_symbols'
-  | 'charts_per_layout' | 'alerts' | 'scripts';
+  | 'charts_per_layout' | 'alerts' | 'scripts' | 'ai_explanations_per_day';
 export type Limits = Record<LimitKey, number | null>;
 
 /** Applies to guests and until a signed-in user's plan has loaded. */
@@ -13,6 +13,7 @@ export const DEFAULT_LIMITS: Limits = {
   charts_per_layout: 8,
   alerts: 100,
   scripts: 50,
+  ai_explanations_per_day: 20,
 };
 
 export function allows(limits: Limits, key: LimitKey, currentCount: number): boolean {

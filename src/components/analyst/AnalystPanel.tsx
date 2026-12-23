@@ -1,7 +1,9 @@
 'use client';
 
-import { PencilRuler, ScanEye } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { PencilRuler, ScanEye, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { explainEnabled, requestExplanation } from '@/lib/analysis/explainClient';
 import { findingLabel, findingToDrawings } from '@/lib/analysis/drawings';
 import type { Direction, Finding, FindingModel } from '@/lib/analysis/types';
 import { Row, Toggle } from '@/components/ui/Fields';
@@ -37,11 +39,23 @@ export function AnalystPanel() {
   const doc = useWorkspace((s) => paneDocument(s, index));
   const { result, run, replaying } = useAnalysis(index);
   const [more, setMore] = useState(false);
+  const enabled = useQuery({ queryKey: ['analyst-explain-enabled'], queryFn: explainEnabled, staleTime: 10 * 60_000 }).data === true;
+  const [explain, setExplain] = useState<{ state: 'idle' | 'loading' | 'done' | 'error'; text: string }>({ state: 'idle', text: '' });
   const { setAnalyst, commitDrawings, notify } = useWorkspace.getState();
   const analysis = result.analysis;
   const list = useMemo(() => (analysis?.findings ?? []), [analysis]);
   const shown = more ? list : list.slice(0, PAGE);
   const tfSeconds = timeframeSeconds(requireTimeframe(doc.timeframe));
+
+  // A new analysis makes an earlier explanation out of date.
+  useEffect(() => setExplain({ state: 'idle', text: '' }), [analysis]);
+  const askExplain = () => {
+    if (!analysis) return;
+    setExplain({ state: 'loading', text: '' });
+    requestExplanation({ symbol: doc.symbol, timeframe: doc.timeframe, bias: analysis.bias, findings: shown.slice(0, 40) })
+      .then((text) => setExplain({ state: 'done', text }))
+      .catch((error: Error) => setExplain({ state: 'error', text: error.message }));
+  };
 
   const newest = () => list.reduce((t, f) => Math.max(t, f.endTime), 0) || Date.now() / 1000;
   const draw = (found: Finding[]) => {
@@ -62,6 +76,12 @@ export function AnalystPanel() {
             <button type="button" className="btn btn-primary !h-7" disabled={busy} onClick={run}>
               <ScanEye size={13} /> {busy ? 'Analysing…' : 'Analyse'}
             </button>
+            {list.length > 0 && enabled && (
+              <button type="button" className="btn !h-7" disabled={explain.state === 'loading'} onClick={askExplain}
+                data-tip="Send these findings (not your bars) to an AI model for a written explanation">
+                <Sparkles size={13} /> {explain.state === 'loading' ? 'Explaining…' : 'Explain'}
+              </button>
+            )}
             {list.length > 0 && (
               <button type="button" className="btn !h-7" onClick={() => draw(shown)} data-tip="Draw every finding in the list below">
                 <PencilRuler size={13} /> Draw all ({shown.length})
@@ -107,6 +127,13 @@ export function AnalystPanel() {
               <ul className="text-[11px] leading-snug text-mute">{analysis.biasWhy.map((w) => <li key={w} className="[overflow-wrap:anywhere]">• {w}</li>)}</ul>
               {analysis.notes.map((n) => <p key={n} className="text-[11px] text-mute">Note: {n}</p>)}
             </section>
+            {explain.state === 'done' && (
+              <section aria-label="AI explanation" className="rounded border border-line bg-raised p-2.5">
+                <p className="text-[13px] leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">{explain.text}</p>
+                <p className="mt-1.5 text-[11px] text-mute">Written by an AI model from the findings above; check it against the chart.</p>
+              </section>
+            )}
+            {explain.state === 'error' && <p role="alert" className="text-down">{explain.text}</p>}
             {GROUPS.map((g) => {
               const rows = shown.filter((f) => f.direction === g.id);
               if (!rows.length) return null;
