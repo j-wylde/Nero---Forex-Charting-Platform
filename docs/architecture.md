@@ -120,3 +120,11 @@ Alerts need an always-on worker holding provider streams and evaluating conditio
 - Market data is passed as the chart's current broker candle array. Never configure a second provider as a fallback. Verify secondary-timeframe requests before treating them as supported.
 - PineTS runtime support is experimental and not full TradingView compatibility. The adapter may omit some render details and strategy metrics; warn rather than presenting unsupported output as complete.
 
+## Analyst
+
+`src/lib/analysis/` is framework-free and unit tested. `analyse(input, settings, modules)` in `engine.ts` runs a registry of modules (`MODULES`: structure, candles, supply/demand, order blocks, gaps, liquidity, levels) over **closed bars only** and returns findings (`id`, `model`, `kind`, `direction`, `startTime`, `endTime`, `levels`, `evidence`, `reason`, `confidence` with `confidenceWhy`, `state`) plus a bias with its reasons. Swings need `strength` bars on each side, so a swing is only used `strength` bars after it forms; there is no look-ahead (a prefix-versus-full test checks this). A new detector is a new `AnalysisModule` added to `MODULES`.
+
+`run.ts` cuts the bars to those closed by `now` (the replay clock in replay) and names the panel state. `drawings.ts` turns a finding into ordinary labelled `rect`/`hline` drawings, only when the user presses a draw button. `components/analyst/` is the sidebar tab; `useAnalysis` re-runs when a closed bar changes, not on ticks. Settings (`analyst`) are persisted and synced as a preference.
+
+The optional explanation is `POST /api/analyst/explain`: findings only, strict validation (`explain.ts`), signed-in senders, 20 a day, key server-only, reply rendered as plain text. `GET` reports whether a key is set.
+

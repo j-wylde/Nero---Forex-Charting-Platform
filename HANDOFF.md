@@ -1,5 +1,29 @@
 # Handoff
 
+## Latest task: Chart Analyst, Phase 1 (21-23 December 2026)
+
+Branch `ai-chart-analyst-phase-1` (not yet merged to `main`). Design: `docs/superpowers/specs/2026-12-21-ai-chart-analyst-design.md`. Plan: `docs/superpowers/plans/2026-12-21-ai-chart-analyst-phase-1.md`.
+
+**What it is.** A "Chart analyst" tab in the right sidebar. Plain code (no AI) detects setups on the chart's own **closed** bars and lists them as findings with evidence, a confidence plus the rule behind it, and a state (fresh, tested, mitigated, invalidated). Nothing is drawn until the user presses a draw button. An optional "Explain" button sends the findings (never bars) to a Claude model for a plain-language write-up.
+
+**Phase 1 detects:** market structure (BOS, CHoCH, MSS), candle patterns (doji, pin bar, engulfing, inside/outside, morning/evening star, three soldiers/crows, tweezers), supply and demand zones, FVG and inverse FVG, order blocks and breaker blocks, equal highs/lows and liquidity sweeps, premium/discount, previous day/week/month highs and lows. The panel lists ICT models, BTMM and chart patterns as "not built yet".
+
+**Files.** `src/lib/analysis/` (types, swings, structure, candles, zones, orderBlocks, gaps, liquidity, levels, engine, drawings, run, explain, explainServer, explainClient), `src/components/analyst/` (AnalystPanel, FindingRow, useAnalysis), `src/app/api/analyst/explain/route.ts`, `supabase/migrations/0007_analyst_limits.sql`, workspace field `analyst` (store + `lib/persistence/sync.ts`), `RightSidebar.tsx` tab, `entitlements.ts` key `ai_explanations_per_day`. Tests: `tests/analysis-*.test.ts`, `tests/fixtures/analysis.ts` (seeded random walk, TEST DATA ONLY, never shipped), e2e step "chart analyst reads closed bars and draws only when asked".
+
+**Rules the code keeps.** Closed bars only (the forming bar is never analysed; in replay only bars closed by the replay clock). No look-ahead: swings need `strength` bars after them; a test compares every prefix of a series with the full run. Renko, Kagi, P&F, Line Break and Range charts: the analyst reads the source bars and says so in the panel. The model sees findings only; the key (`ANTHROPIC_API_KEY`, optional `ANALYST_MODEL`, `ANALYST_MAX_TOKENS`) is server only and the reply is shown as plain text.
+
+**Tested (23 Dec 2026):** `npm run typecheck` exit 0; `npm test` 47 files, 785 tests passed (677 before this work); `npm run build` ok, and the key names are absent from `.next/static`; `npm run test:e2e` 87 steps passed, 0 problems (local stand-in brokers), including a phone-width overflow check on the panel.
+
+**NOT tested:** live brokers; a real call to the model API (no key was available, the request is hand-written `fetch` to the Messages API and only checked against a stubbed network); migration 0007 against a real Supabase project; a real phone; detector quality on real market history (rules are unit tested on built series, not scored against hand-marked charts).
+
+**Known limits / decisions.** The 20-a-day explanation cap is in server memory per instance (resets on restart) and is not yet read from the user's plan. There is no hover highlight of a finding's bars; clicking a finding scrolls the chart to it. The analyst checks for a bar close once a second (the chart has no bar-close event), so it can lag up to a second. Number text in findings is rounded to 8 significant digits for reading.
+
+**Failed or corrected on the way.** First panel layout overflowed sideways and showed raw floats and a run-on bias paragraph (found from an e2e screenshot, fixed, now asserted for overflow). An early look-ahead test sampled too few prefixes and let a mutation pass; it now checks every prefix.
+
+**Uncommitted changes:** none after this commit.
+
+**Exact next action.** Write the Phase 2 plan (chart patterns: triangles, wedges, flags, head and shoulders, double/triple tops and bottoms, channels, cup and handle) in `docs/superpowers/plans/`, then Phase 3 (ICT models: Silver Bullet, Judas swing, OTE, AMD, kill zones; BTMM: M/W, Asian range, 13 EMA). Both plug in as new entries in `MODULES` in `src/lib/analysis/engine.ts`. Before shipping to users: apply migration 0007, set `ANTHROPIC_API_KEY` and try the Explain button once for real.
+
 ## Latest task: BiQuote and FastForex providers (14 December 2026)
 **Done and tested (local stand-ins only):** providers `biquote` (no key; candles, quotes, polled live stream, live market list) and `fastforex` (key `FASTFOREX_API_KEY`; bid/ask quotes, 1m/1h/1d candles, shared websocket, pair/metal lists). `tests/quote-feeds.test.ts` (22 tests), full suite 629 pass, typecheck, build. `.env.example` added; `check:providers` has BiQuote and FastForex sections.
 **Not tested:** neither service has been called live (sandbox cannot reach them). Unknowns: FastForex plan limits on the owner's key, BiQuote `dayDiffPercent` meaning, daily-bar day alignment, FastForex websocket message details beyond its docs, BiQuote symbol names beyond forex/XAUUSD. Not run: e2e. No UI changes beyond broker badge colours.
