@@ -5,6 +5,12 @@ export type Direction = 'bullish' | 'bearish' | 'neutral';
 export type FindingState = 'fresh' | 'tested' | 'mitigated' | 'invalidated';
 export type Confidence = 'low' | 'medium' | 'high';
 
+/** A straight line on the chart, between two time and price anchors. */
+export interface PatternLine {
+  from: { time: number; price: number };
+  to: { time: number; price: number };
+}
+
 /** One thing the rules found on the chart, with the bars and prices that caused it. */
 export interface Finding {
   /** Stable across runs: `model:kind:startTime`. */
@@ -25,6 +31,8 @@ export interface Finding {
   /** The rule that set the confidence. */
   confidenceWhy: string;
   state: FindingState;
+  /** Lines a chart pattern is made of (neckline, boundaries, pole). Drawn only on request. */
+  lines?: PatternLine[];
 }
 
 export interface AnalysisInput {
