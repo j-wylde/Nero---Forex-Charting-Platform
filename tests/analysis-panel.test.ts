@@ -100,3 +100,22 @@ describe('explain client', () => {
     await expect(requestExplanation(req)).rejects.toThrow(/could not be reached|failed/i);
   });
 });
+
+import { latestOnly } from '@/lib/analysis/latest';
+
+describe('latestOnly (a late explanation must not land on newer findings)', () => {
+  it('only the newest request is current', () => {
+    const guard = latestOnly();
+    const a = guard.start();
+    const b = guard.start();
+    expect(guard.isCurrent(a)).toBe(false);
+    expect(guard.isCurrent(b)).toBe(true);
+  });
+  it('cancel makes every earlier request stale', () => {
+    const guard = latestOnly();
+    const a = guard.start();
+    guard.cancel();
+    expect(guard.isCurrent(a)).toBe(false);
+    expect(guard.isCurrent(guard.start())).toBe(true);
+  });
+});

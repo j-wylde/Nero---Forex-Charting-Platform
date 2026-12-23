@@ -40,6 +40,8 @@ export async function explainFindings(request: ExplainRequest, senderId: string)
     }),
     signal: AbortSignal.timeout(30_000),
   }).catch(() => null);
+  // The status only: a wrong key or model name shows up here for the operator. Never the headers or the body.
+  if (!response?.ok) console.error('[analyst-explain] upstream status', response ? response.status : 'no response');
   if (!response?.ok) throw new MarketError('upstream', 'The AI service could not explain this right now. Try again later');
   const data = (await response.json().catch(() => null)) as { content?: Array<{ type?: string; text?: unknown }> } | null;
   const out = (data?.content ?? []).filter((c) => c.type === 'text' && typeof c.text === 'string').map((c) => c.text as string).join('\n').trim();

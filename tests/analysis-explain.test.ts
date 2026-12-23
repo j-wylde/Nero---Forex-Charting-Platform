@@ -143,6 +143,18 @@ describe('POST /api/analyst/explain', () => {
     expect(response.status).toBe(502);
     expect(JSON.stringify(await response.json())).not.toContain('sk-test-secret');
   });
+  it('logs the upstream status for the operator, never the key or the provider body', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test-secret');
+    fetchMock.mockResolvedValue(new Response('invalid x-api-key sk-test-secret', { status: 401 }));
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await post();
+      const logged = spy.mock.calls.map((c) => c.join(' ')).join('\n');
+      expect(logged).toContain('401');
+      expect(logged).not.toContain('sk-test-secret');
+      expect(logged).not.toContain('invalid x-api-key');
+    } finally { spy.mockRestore(); }
+  });
   it('the 21st request in a day for one sender is rate limited', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
     fetchMock.mockImplementation(async () => new Response(JSON.stringify({ content: [{ type: 'text', text: 'ok' }] }), { status: 200 }));

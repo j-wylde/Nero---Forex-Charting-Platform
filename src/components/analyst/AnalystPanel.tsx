@@ -2,7 +2,8 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { PencilRuler, ScanEye, Sparkles } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { latestOnly } from '@/lib/analysis/latest';
 import { explainEnabled, requestExplanation } from '@/lib/analysis/explainClient';
 import { findingLabel, findingToDrawings } from '@/lib/analysis/drawings';
 import type { Direction, Finding, FindingModel } from '@/lib/analysis/types';
@@ -47,14 +48,16 @@ export function AnalystPanel() {
   const shown = more ? list : list.slice(0, PAGE);
   const tfSeconds = timeframeSeconds(requireTimeframe(doc.timeframe));
 
-  // A new analysis makes an earlier explanation out of date.
-  useEffect(() => setExplain({ state: 'idle', text: '' }), [analysis]);
+  // A new analysis makes an earlier explanation out of date, including one still on its way.
+  const latest = useRef(latestOnly());
+  useEffect(() => { latest.current.cancel(); setExplain({ state: 'idle', text: '' }); }, [analysis]);
   const askExplain = () => {
     if (!analysis) return;
+    const token = latest.current.start();
     setExplain({ state: 'loading', text: '' });
     requestExplanation({ symbol: doc.symbol, timeframe: doc.timeframe, bias: analysis.bias, findings: shown.slice(0, 40) })
-      .then((text) => setExplain({ state: 'done', text }))
-      .catch((error: Error) => setExplain({ state: 'error', text: error.message }));
+      .then((text) => latest.current.isCurrent(token) && setExplain({ state: 'done', text }))
+      .catch((error: Error) => latest.current.isCurrent(token) && setExplain({ state: 'error', text: error.message }));
   };
 
   const newest = () => list.reduce((t, f) => Math.max(t, f.endTime), 0) || Date.now() / 1000;
