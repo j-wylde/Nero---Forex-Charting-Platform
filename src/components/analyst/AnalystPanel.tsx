@@ -20,7 +20,7 @@ const MODEL_LABELS: Record<FindingModel, string> = {
   ict: 'ICT models', btmm: 'BTMM', pattern: 'Chart patterns',
 };
 /** Models with no detector yet are shown off and labelled, not hidden. */
-const PARTIAL: FindingModel[] = ['ict', 'btmm', 'pattern'];
+const PARTIAL: FindingModel[] = ['ict', 'btmm'];
 const GROUPS: Array<{ id: Direction; title: string; tone: string }> = [
   { id: 'bullish', title: 'Bullish', tone: 'text-up' }, { id: 'bearish', title: 'Bearish', tone: 'text-down' }, { id: 'neutral', title: 'Neutral', tone: 'text-mute' },
 ];

@@ -1,8 +1,12 @@
 import { candleFindings } from './candles';
+import { findingLabel } from './drawings';
 import { gapFindings } from './gaps';
 import { levelFindings } from './levels';
 import { liquidityFindings } from './liquidity';
 import { orderBlockFindings } from './orderBlocks';
+import { consolidationFindings } from './patterns/consolidations';
+import { flagFindings } from './patterns/flags';
+import { reversalFindings } from './patterns/reversals';
 import { structureFindings, trendAt } from './structure';
 import { DEFAULT_SETTINGS, type Analysis, type AnalysisInput, type AnalysisModule, type Direction, type Finding, type FindingModel, type Settings } from './types';
 import { zoneFindings } from './zones';
@@ -29,6 +33,9 @@ export const MODULES: ReadonlyArray<RegisteredModule> = [
   { name: 'fair value gaps', model: 'smc', run: (input, settings) => gapFindings(input, settings) },
   { name: 'liquidity', model: 'smc', run: (input, settings) => liquidityFindings(input, settings) },
   { name: 'key levels', model: 'smc', run: (input, settings) => levelFindings(input, settings) },
+  { name: 'reversal patterns', model: 'pattern', run: (input, settings) => reversalFindings(input, settings) },
+  { name: 'triangles, wedges and channels', model: 'pattern', run: (input, settings) => consolidationFindings(input, settings) },
+  { name: 'flags', model: 'pattern', run: (input, settings) => flagFindings(input, settings) },
 ];
 
 const sign = (direction: Direction) => (direction === 'bullish' ? 1 : direction === 'bearish' ? -1 : 0);
@@ -58,6 +65,12 @@ function tally(input: AnalysisInput, settings: Settings, structure: Finding[], f
   }
   const range = findings.find((f) => f.kind === 'premiumDiscount');
   if (range) add(1, range.direction, `Price is in ${range.direction === 'bullish' ? 'discount' : 'premium'} of the last swing range`);
+
+  if (settings.models.pattern) {
+    // Only a pattern a bar has closed through counts; one still forming adds nothing. `findings` is newest first.
+    const confirmed = findings.find((f) => f.model === 'pattern' && f.state === 'mitigated' && f.direction !== 'neutral');
+    if (confirmed) add(1, confirmed.direction, `Chart pattern: a confirmed ${findingLabel(confirmed).toLowerCase()} points ${confirmed.direction}`);
+  }
 
   if (biasWhy.length === 0) biasWhy.push('No structure break or swing range found yet.');
   return { bias: score > 0 ? 'bullish' : score < 0 ? 'bearish' : 'neutral', biasWhy };
