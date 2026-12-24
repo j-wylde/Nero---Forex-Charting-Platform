@@ -45,3 +45,21 @@ export function randomWalk(count: number, seed = 7, start = 100, step = 3600): C
   }
   return out;
 }
+
+/**
+ * Test-only: a price path through the given turning prices, `barsPerLeg` bars between each pair.
+ * Every bar opens at the previous close and has a 0.3 wick on the side it moved toward, so every turning price is a
+ * clean swing point and the answer is known. TEST DATA ONLY: never imported by app code.
+ */
+export function zigzag(turns: number[], barsPerLeg = 8, start = 0, step = 3600): Candle[] {
+  const closes: number[] = [turns[0]];
+  for (let k = 1; k < turns.length; k += 1) {
+    for (let j = 1; j <= barsPerLeg; j += 1) closes.push(turns[k - 1] + ((turns[k] - turns[k - 1]) * j) / barsPerLeg);
+  }
+  return closes.map((close, i) => {
+    const open = i === 0 ? close : closes[i - 1];
+    // The wick only sticks out on the side the bar moved toward, so a turning price is strictly beyond its neighbours.
+    const rising = close >= open;
+    return { time: start + i * step, open, high: rising ? close + 0.3 : open, low: rising ? open : close - 0.3, close, volume: 10 };
+  });
+}
