@@ -61,7 +61,10 @@ describe('bull flag', () => {
   });
 
   it('a pole smaller than 3 ATR gives nothing', () => {
-    expect(run(fromCloses([...quiet, 99, 99.5, 100, 100.5, ...[100.3, 100.1, 100.3, 100.1, 100.3, 100.1, 100.3, 100.1]]))).toEqual([]);
+    // The same shape as a flag (a rise, then a shallow sideways drift) but the rise is only about 2 ATR.
+    const choppy = Array.from({ length: 20 }, (_, i) => (i % 2 === 0 ? 100.8 : 100));
+    const small = fromCloses([...choppy, 99.6, 100, 100.4, 101.0, 100.95, 100.9, 100.95, 100.9, 100.95, 100.9, 100.95, 100.9]);
+    expect(run(small)).toEqual([]);
   });
 
   it('a flag longer than 20 bars gives nothing', () => {
