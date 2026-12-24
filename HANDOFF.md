@@ -1,8 +1,26 @@
 # Handoff
 
-## Latest task: Chart Analyst, Phase 1 (21-23 December 2026)
+## Latest task: Chart Analyst, Phase 2: chart patterns (23-24 December 2026)
 
-Branch `ai-chart-analyst-phase-1` (not yet merged to `main`). Design: `docs/superpowers/specs/2026-12-21-ai-chart-analyst-design.md`. Plan: `docs/superpowers/plans/2026-12-21-ai-chart-analyst-phase-1.md`.
+Branch `ai-chart-analyst-phase-2` (from `main` at `dffe440`; not merged, pushed only if the owner asks). Plan: `docs/superpowers/plans/2026-12-23-ai-chart-analyst-phase-2.md`. Phase 1 below is already on `main`; migration 0007 was applied to the ForexCharts Supabase project on 23 Dec 2026 (free, premium and professional plans all get `ai_explanations_per_day = 20`). Do not apply it again.
+
+**Added.** Three rule sets in `src/lib/analysis/patterns/`, registered in `MODULES` as `model: 'pattern'` (they honour the "Chart patterns" toggle): `reversals.ts` (double/triple top and bottom, head and shoulders and inverse), `consolidations.ts` (range, ascending/descending/symmetrical triangle, rising/falling wedge, channel up/down), `flags.ts` (bull/bear flag), plus `geometry.ts` (line fit, price at time, slope, first close beyond a line). A finding gains optional `lines` (time/price anchors); `findingToDrawings` draws them as ordinary labelled trend lines, only when the user presses a draw button. The panel no longer lists chart patterns as "not built yet" (ICT and BTMM still are). The bias gets +/-1 from the newest confirmed (mitigated) pattern; an unbroken pattern adds nothing.
+
+**Meaning of state for patterns.** `fresh` = formed, boundary not yet closed through; `mitigated` = a bar closed through the boundary (called "confirmed" in the reason text; the direction then follows the breakout); `invalidated` = failed before a breakout. No price targets or predictions.
+
+**Tested (24 Dec 2026):** `npm run typecheck` exit 0; `npm test` 52 files, 847 tests passed (788 before Phase 2); `npm run build` ok and the key names absent from `.next/static`; `npm run test:e2e` 87 steps passed, 0 problems. Mutation checks done for valley depth, touch tolerance, pole size and the forming-bar rule (each makes its test fail). A prefix test checks no look-ahead for patterns.
+
+**NOT tested:** detectors on real market history (only hand-built series; quality unscored against hand-marked charts); drawing a pattern on a real chart in a browser (the e2e fixture data did not contain a pattern, so pattern drawing is covered by unit tests only); everything listed as not tested for Phase 1 (live brokers, a real model call, a real phone).
+
+**Decisions and known limits.** Cup and handle, pennants and measured-move targets are NOT built (not in the spec's list, or predictions); see `TODO.md`. A two-swings-per-line fallback exists for consolidations, so two-touch low-confidence patterns can appear on noisy data. "No stacking" means a pattern's whole life (through its breakout, or to the newest bar) must end before the next newer accepted pattern starts. A flag needs at least 5 bars after its pole; a retrace past 50% before that gives nothing rather than an invalidated flag. In the prefix test, a consolidation's levels are not compared because they are read at its moving end bar.
+
+**Uncommitted changes:** none after the docs commit.
+
+**Exact next action.** Review the plan's final reviewer findings (below, if present), then merge Phase 2 to `main` when the owner agrees. Then write the Phase 3 plan: ICT models (Silver Bullet, Judas swing, OTE, AMD, kill zones) and BTMM (M/W, Asian range, 13 EMA); both are new entries in `MODULES`. Before shipping to users: set `ANTHROPIC_API_KEY` and try the Explain button once for real.
+
+## Earlier task: Chart Analyst, Phase 1 (21-23 December 2026)
+
+Merged to `main` (`dffe440`). Design: `docs/superpowers/specs/2026-12-21-ai-chart-analyst-design.md`. Plan: `docs/superpowers/plans/2026-12-21-ai-chart-analyst-phase-1.md`.
 
 **What it is.** A "Chart analyst" tab in the right sidebar. Plain code (no AI) detects setups on the chart's own **closed** bars and lists them as findings with evidence, a confidence plus the rule behind it, and a state (fresh, tested, mitigated, invalidated). Nothing is drawn until the user presses a draw button. An optional "Explain" button sends the findings (never bars) to a Claude model for a plain-language write-up.
 
@@ -14,7 +32,7 @@ Branch `ai-chart-analyst-phase-1` (not yet merged to `main`). Design: `docs/supe
 
 **Tested (23 Dec 2026):** `npm run typecheck` exit 0; `npm test` 47 files, 785 tests passed (677 before this work); `npm run build` ok, and the key names are absent from `.next/static`; `npm run test:e2e` 87 steps passed, 0 problems (local stand-in brokers), including a phone-width overflow check on the panel.
 
-**NOT tested:** live brokers; a real call to the model API (no key was available, the request is hand-written `fetch` to the Messages API and only checked against a stubbed network); migration 0007 against a real Supabase project; a real phone; detector quality on real market history (rules are unit tested on built series, not scored against hand-marked charts).
+**NOT tested:** live brokers; a real call to the model API (no key was available, the request is hand-written `fetch` to the Messages API and only checked against a stubbed network); a real phone; detector quality on real market history (rules are unit tested on built series, not scored against hand-marked charts).
 
 **Known limits / decisions.** The 20-a-day explanation cap is in server memory per instance (resets on restart) and is not yet read from the user's plan. There is no hover highlight of a finding's bars; clicking a finding scrolls the chart to it. The analyst checks for a bar close once a second (the chart has no bar-close event), so it can lag up to a second. Number text in findings is rounded to 8 significant digits for reading.
 
@@ -22,7 +40,7 @@ Branch `ai-chart-analyst-phase-1` (not yet merged to `main`). Design: `docs/supe
 
 **Uncommitted changes:** none after this commit.
 
-**Exact next action.** Write the Phase 2 plan (chart patterns: triangles, wedges, flags, head and shoulders, double/triple tops and bottoms, channels, cup and handle) in `docs/superpowers/plans/`, then Phase 3 (ICT models: Silver Bullet, Judas swing, OTE, AMD, kill zones; BTMM: M/W, Asian range, 13 EMA). Both plug in as new entries in `MODULES` in `src/lib/analysis/engine.ts`. Before shipping to users: apply migration 0007, set `ANTHROPIC_API_KEY` and try the Explain button once for real.
+**Exact next action.** Write the Phase 2 plan (chart patterns: triangles, wedges, flags, head and shoulders, double/triple tops and bottoms, channels, cup and handle) in `docs/superpowers/plans/`, then Phase 3 (ICT models: Silver Bullet, Judas swing, OTE, AMD, kill zones; BTMM: M/W, Asian range, 13 EMA). Both plug in as new entries in `MODULES` in `src/lib/analysis/engine.ts`. Before shipping to users: set `ANTHROPIC_API_KEY` and try the Explain button once for real.
 
 ## Latest task: BiQuote and FastForex providers (14 December 2026)
 **Done and tested (local stand-ins only):** providers `biquote` (no key; candles, quotes, polled live stream, live market list) and `fastforex` (key `FASTFOREX_API_KEY`; bid/ask quotes, 1m/1h/1d candles, shared websocket, pair/metal lists). `tests/quote-feeds.test.ts` (22 tests), full suite 629 pass, typecheck, build. `.env.example` added; `check:providers` has BiQuote and FastForex sections.
