@@ -1,6 +1,7 @@
 import type { Candle } from '@/lib/market/types';
 import { atr, swingPoints } from '../swings';
 import { LOOKBACK } from '../zones';
+import { selectNonOverlapping } from './select';
 import type { AnalysisInput, Confidence, Finding, FindingState, Settings } from '../types';
 
 const MIN_BARS = 30;
@@ -24,6 +25,7 @@ export function flagFindings(input: AnalysisInput, settings: Settings): Finding[
   const swings = swingPoints(candles, settings.swingStrength).filter((s) => s.index >= oldest);
   const out: Finding[] = [];
   for (const bull of [true, false]) {
+    const side: Finding[] = [];
     // Mirrored space: every flag is a bull flag; a bear flag is read with prices negated.
     const dir = bull ? 1 : -1;
     const hi = (c: Candle) => (bull ? c.high : -c.low);
@@ -48,7 +50,7 @@ export function flagFindings(input: AnalysisInput, settings: Settings): Finding[
       const real = (p: number) => dir * p;
       const endTime = candles[found.endIndex].time;
       const state: FindingState = found.state;
-      out.push({
+      side.push({
         id: `pattern:${bull ? 'bullFlag' : 'bearFlag'}:${start.time}`,
         model: 'pattern',
         kind: bull ? 'bullFlag' : 'bearFlag',
@@ -68,6 +70,8 @@ export function flagFindings(input: AnalysisInput, settings: Settings): Finding[
         ],
       });
     }
+
+    out.push(...selectNonOverlapping(side));
 
     /** Walks the bars after the pole's end: the flag grows until a close breaks it, fails it, or it stops being a flag. */
     function flagAfter(from: number, poleHigh: number, poleLow: number, pole: number, atrValue: number) {

@@ -3,6 +3,7 @@ import { atr, swingPoints, type Swing } from '../swings';
 import { LOOKBACK } from '../zones';
 import type { AnalysisInput, Confidence, Finding, FindingState, Settings } from '../types';
 import { firstCloseBeyond, fitLine, priceAt } from './geometry';
+import { selectNonOverlapping } from './select';
 
 const MIN_BARS = 30;
 /** Peaks of a double or triple top count as level when within this many ATRs of each other. */
@@ -26,7 +27,9 @@ export function reversalFindings(input: AnalysisInput, settings: Settings): Find
   const swings = swingPoints(candles, settings.swingStrength).filter((s) => s.index >= oldest);
   const out: Finding[] = [];
   for (const top of [true, false]) {
-    scan(candles, range14, swings.filter((s) => s.type === (top ? 'high' : 'low')), top, out);
+    const side: Finding[] = [];
+    scan(candles, range14, swings.filter((s) => s.type === (top ? 'high' : 'low')), top, side);
+    out.push(...selectNonOverlapping(side));
   }
   return out.sort((a, b) => b.startTime - a.startTime);
 }
@@ -62,10 +65,9 @@ function scan(candles: Candle[], range14: number[], list: Swing[], top: boolean,
     return { state: 'fresh' as FindingState, index: -1 };
   };
 
-  const used = new Set<number>(); // peaks already part of a triple
   const real = (p: number) => dir * p;
 
-  // Triples first, so the pairs inside one are not also reported as doubles.
+  // Triples and pairs are all candidates; `selectNonOverlapping` keeps one of any that overlap.
   for (let k = 2; k < list.length; k += 1) {
     const [a, b, c] = [list[k - 2], list[k - 1], list[k]];
     const atrC = range14[c.index];
@@ -79,7 +81,6 @@ function scan(candles: Candle[], range14: number[], list: Swing[], top: boolean,
     const neckP = Math.min(v1.p, v2.p);
     const result = outcome(c.index + 1, () => real(neckP), Math.max(...peaks), atrC);
     const spread = Math.max(...peaks) - Math.min(...peaks);
-    used.add(a.index); used.add(b.index); used.add(c.index);
     out.push(build({
       kind: top ? 'tripleTop' : 'tripleBottom', top, startTime: a.time, candles, lastTime, result, neckline: real(neckP),
       extreme: real(Math.max(...peaks)), evidence: [a.time, candles[v1.index].time, b.time, candles[v2.index].time, c.time],
@@ -90,7 +91,6 @@ function scan(candles: Candle[], range14: number[], list: Swing[], top: boolean,
 
   for (let k = 1; k < list.length; k += 1) {
     const [a, b] = [list[k - 1], list[k]];
-    if (used.has(a.index) && used.has(b.index)) continue;
     const atrB = range14[b.index];
     const gap = b.index - a.index;
     if (!(atrB > 0) || gap < MIN_GAP || gap > MAX_GAP) continue;

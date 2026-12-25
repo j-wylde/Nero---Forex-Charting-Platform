@@ -2,6 +2,7 @@ import { atr, swingPoints, type Swing } from '../swings';
 import { LOOKBACK } from '../zones';
 import type { AnalysisInput, Confidence, Direction, Finding, PatternLine, Settings } from '../types';
 import { firstCloseBeyond, fitLine, priceAt, slopePerBar } from './geometry';
+import { selectNonOverlapping } from './select';
 
 const MIN_BARS = 30;
 const MIN_SPAN = 15;
@@ -30,11 +31,9 @@ export function consolidationFindings(input: AnalysisInput, settings: Settings):
     .sort((a, b) => a.index - b.index);
   const lastIndex = candles.length - 1;
   const out: Finding[] = [];
-  let acceptedStart = Number.POSITIVE_INFINITY;
 
   for (let pos = swings.length - 1; pos >= 0; pos -= 1) {
     const e = swings[pos];
-    if (e.index >= acceptedStart) continue;
     const atrE = range14[e.index];
     if (!(atrE > 0)) continue;
     for (const n of [3, 2]) {
@@ -42,12 +41,11 @@ export function consolidationFindings(input: AnalysisInput, settings: Settings):
       const found = slice.length === 2 * n ? candidate(slice, n, e, atrE) : null;
       if (found) {
         out.push(found.finding);
-        acceptedStart = slice[0].index;
         break;
       }
     }
   }
-  return out.sort((a, b) => b.startTime - a.startTime);
+  return selectNonOverlapping(out).sort((a, b) => b.startTime - a.startTime);
 
   function candidate(slice: Swing[], n: number, e: Swing, atrE: number): { finding: Finding } | null {
     for (let i = 1; i < slice.length; i += 1) if (slice[i].type === slice[i - 1].type) return null;
@@ -79,8 +77,6 @@ export function consolidationFindings(input: AnalysisInput, settings: Settings):
     );
     const broken = Number.isFinite(broke);
     if (!broken && lastIndex - e.index > STALE_BARS) return null;
-    // No stacking: this pattern's whole life (through its breakout, or to the newest bar) must end before the newer one starts.
-    if ((broken ? broke : lastIndex) >= acceptedStart) return null;
     const end = broken ? candles[broke].time : candles[lastIndex].time;
     let direction: Direction = kind.direction;
     let edge = '';
