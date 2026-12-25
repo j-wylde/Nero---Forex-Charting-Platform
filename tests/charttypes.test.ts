@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { autoBoxSize, CHART_TYPES, heikinAshi, kagi, lineBreak, pointAndFigure, rangeBars, renko, transformCandles } from '@/lib/charttypes/transforms';
 import type { Candle } from '@/lib/market/types';
-import fixture from './fixtures/talib.json';
+import fixture from './fixtures/candles.json';
 
 const closes = (...values: number[]): Candle[] =>
   values.map((v, i) => ({ time: 1000 + i * 60, open: v, high: v, low: v, close: v, volume: 1 }));

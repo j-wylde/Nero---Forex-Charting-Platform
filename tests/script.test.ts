@@ -7,7 +7,7 @@ import type { BrokerSettings } from '@/lib/script/lang/broker';
 import { declaredOverlay } from '@/lib/script/model';
 import { runScript, type RunRequest, type RunSuccess } from '@/lib/script/run';
 import { TEMPLATES } from '@/lib/script/templates';
-import fixture from './fixtures/talib.json';
+import fixture from './fixtures/candles.json';
 
 const candles = fixture.candles as Candle[];
 
